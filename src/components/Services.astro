@@ -1,0 +1,191 @@
+---
+const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
+const services = [
+  {
+    id: 'web',
+    title: 'Páginas web',
+    text: 'A medida, rápidas y listas para que te encuentren en Google.',
+    screens: { pc: 'web-pc', ph: 'web-ph' },
+  },
+  {
+    id: 'pedidos',
+    title: 'Gestión de pedidos',
+    text: 'Todos tus pedidos en un solo panel, desde el móvil o el PC.',
+    screens: { pc: 'ped-pc', ph: 'ped-ph' },
+  },
+  {
+    id: 'carta',
+    title: 'Carta digital con QR',
+    text: 'Tus clientes escanean y ven la carta. Tú la cambias al instante.',
+    screens: { ph: 'carta' },
+  },
+  {
+    id: 'resenas',
+    title: 'QR para reseñas',
+    text: 'Un escaneo y tus clientes te dejan su opinión.',
+    screens: { ph: 'res' },
+  },
+] as const;
+---
+<section class="section svc" id="servicios" aria-labelledby="servicios-title">
+  <div class="section__inner svc__inner">
+    <h2 class="sr-only" id="servicios-title">Servicios</h2>
+
+    <div class="carousel" data-carousel role="group" aria-roledescription="carrusel" aria-label="Servicios">
+      {services.map((s, i) => (
+        <article
+          class:list={['slide', { 'is-active': i === 0 }]}
+          data-slide
+          data-id={s.id}
+          data-pc={'pc' in s.screens ? s.screens.pc : ''}
+          data-ph={s.screens.ph}
+          aria-roledescription="diapositiva"
+          aria-label={`${i + 1} de ${services.length}: ${s.title}`}
+        >
+          <div class="slide__head">
+            <h3 class="slide__title">{s.title}</h3>
+            <p class="slide__text">{s.text}</p>
+          </div>
+        </article>
+      ))}
+
+      <!-- El dispositivo es el protagonista: grande, en el centro, y se gira arrastrándolo -->
+      <div class="carousel__stage">
+        <button class="arrow arrow--prev" type="button" data-prev aria-label="Servicio anterior">
+          <svg viewBox="0 0 16 16" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3 5 8l5 5" /></svg>
+        </button>
+
+        <figure class="device" data-device data-kind="pc" aria-label="Proyecto de ejemplo en 3D. Arrástralo o usa las flechas para girarlo.">
+          <div class="device__fallback" aria-hidden="true">
+            {services.flatMap((s, i) =>
+              Object.entries(s.screens).map(([kind, name]) => (
+                <img
+                  class:list={['shot', `shot--${kind}`, { 'is-active': i === 0 && kind === 'pc' }]}
+                  data-shot={name}
+                  src={`${base}assets/screens/${name}.webp`}
+                  alt=""
+                  width={kind === 'pc' ? 1280 : 540}
+                  height={kind === 'pc' ? 800 : 1177}
+                  loading="lazy"
+                  decoding="async"
+                />
+              )),
+            )}
+          </div>
+        </figure>
+
+        <button class="arrow arrow--next" type="button" data-next aria-label="Servicio siguiente">
+          <svg viewBox="0 0 16 16" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 3 5 5-5 5" /></svg>
+        </button>
+      </div>
+
+      <div class="carousel__controls">
+        <div class="toggle" role="group" aria-label="Dispositivo" data-toggle>
+          <button class="toggle__btn" type="button" data-kind="pc" aria-pressed="true">
+            <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="3" width="11" height="7.500" rx="1" /><path d="M1 13h14" /></svg>
+            Ver PC
+          </button>
+          <button class="toggle__btn" type="button" data-kind="ph" aria-pressed="false">
+            <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4.500" y="1.500" width="7" height="13" rx="1.500" /><path d="M7.200 12.300h1.600" /></svg>
+            Ver móvil
+          </button>
+        </div>
+      </div>
+
+      <p class="sr-only" aria-live="polite" data-live></p>
+    </div>
+  </div>
+</section>
+
+<style>
+  /* Una pantalla exacta: título corto arriba, dispositivo grande en el centro, acciones abajo */
+  .svc { height: 100svh; min-height: 36rem; padding-top: calc(var(--header-h) + 0.25rem); padding-bottom: clamp(1rem, 3vh, 2.5rem); }
+  .svc__inner { flex: 1; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr); justify-items: center; }
+
+  .carousel {
+    width: 100%; min-height: 0;
+    display: grid; justify-items: center;
+    grid-template: 'head' auto 'stage' minmax(0, 1fr) 'controls' auto / minmax(0, 1fr);
+    row-gap: clamp(0.25rem, 0.8vh, 0.75rem);
+    text-align: center;
+  }
+  /* Las diapositivas comparten la misma celda de la rejilla, sobre el dispositivo */
+  .slide { display: contents; }
+  .slide__head { grid-area: head; }
+  .slide__title { font: 700 clamp(1.5rem, 1rem + 2vw, 2.375rem) / 1.06 var(--font-display); letter-spacing: -0.03em; text-wrap: balance; }
+  .slide__text { margin: 0.125rem auto 0; max-width: 60ch; color: var(--text-2); font-size: var(--fs-lead); text-wrap: balance; }
+
+  /* Con JS solo se ve la diapositiva activa; sin JS se listan las cuatro */
+  :global(html.js) .slide > * {
+    opacity: 0; visibility: hidden; transform: translateX(calc(var(--dir, 1) * min(2rem, var(--gutter) * 0.8)));
+    transition: opacity var(--t-content) var(--ease), transform 520ms var(--ease), visibility 0s linear var(--t-content);
+  }
+  :global(html.js) .slide.is-active > * { opacity: 1; visibility: visible; transform: none; transition-delay: 0s; }
+  :global(html.js) .slide.no-anim > * { transition: none; }
+
+  .carousel__stage {
+    grid-area: stage; width: 100%; min-height: 0;
+    display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0.5rem;
+  }
+  .device {
+    position: relative; width: 100%; height: 100%; min-height: 0;
+    display: grid; place-items: center;
+    /* El gesto horizontal gira el dispositivo; el vertical sigue siendo scroll */
+    touch-action: pan-y; -webkit-user-select: none; user-select: none;
+  }
+  .device:global(.is-live) { cursor: grab; }
+  .device:global(.is-dragging) { cursor: grabbing; }
+
+  /* Respaldo sin WebGL: la captura dentro de un marco de dispositivo */
+  .device__fallback { display: grid; place-items: center; width: 100%; height: 100%; min-height: 0; }
+  :global(html.gl-pending) .device__fallback { visibility: hidden; }
+  .shot {
+    grid-area: 1 / 1; display: none; width: auto; height: auto; max-height: 100%;
+    border: 0.5rem solid #0d0d10; background: #0d0d10;
+    box-shadow: 0 0 0 1px var(--line);
+  }
+  .shot.is-active { display: block; }
+  .shot--pc { max-width: min(100%, 44rem); border-radius: 0.875rem; }
+  .shot--ph { max-width: 46%; border-radius: 1.75rem; }
+
+  .arrow {
+    display: grid; place-items: center; width: 3rem; height: 3rem; flex: none;
+    border: 1px solid var(--line-strong); border-radius: 50%;
+    background: var(--space); color: var(--text); cursor: pointer;
+    transition: border-color var(--t-micro) var(--ease), background-color var(--t-micro) var(--ease), transform var(--t-micro) var(--ease);
+  }
+  .arrow:hover { border-color: var(--violet-soft); background: rgb(139 92 246 / 0.16); }
+  .arrow:active { transform: scale(0.94); }
+
+  /* Selector PC / móvil, centrado bajo el dispositivo. Reserva su alto aunque el servicio solo tenga móvil */
+  .carousel__controls { grid-area: controls; display: flex; justify-content: center; min-height: 3.375rem; }
+  .toggle { display: inline-flex; padding: 0.25rem; border: 1px solid var(--line); border-radius: var(--radius-pill); }
+  .toggle[hidden] { display: none; }
+  .toggle__btn {
+    display: inline-flex; align-items: center; gap: 0.5rem; min-height: 2.75rem; padding: 0 1rem;
+    border: 0; border-radius: var(--radius-pill); background: transparent; color: var(--text-2);
+    font: 600 var(--fs-small) / 1 var(--font-text); cursor: pointer;
+    transition: background-color var(--t-content) var(--ease), color var(--t-micro) var(--ease);
+  }
+  .toggle__btn:hover { color: var(--text); }
+  .toggle__btn[aria-pressed='true'] { background: rgb(139 92 246 / 0.22); color: var(--text); }
+
+  /* Sin JS: lista de servicios, sin carrusel ni alto fijo */
+  :global(html:not(.js)) .svc { height: auto; }
+  :global(html:not(.js)) .carousel { display: block; }
+  :global(html:not(.js)) .slide { display: block; padding-block: 1.5rem; border-top: 1px solid var(--line); }
+  :global(html:not(.js)) .carousel__stage { height: 60svh; margin-top: 1rem; }
+  :global(html:not(.js)) :is(.arrow, .carousel__controls) { display: none; }
+
+  @media (max-width: 47.99rem) {
+    /* En móvil las flechas se superponen a los lados del dispositivo */
+    .carousel__stage { grid-template-columns: minmax(0, 1fr); position: relative; }
+    .arrow { position: absolute; top: calc(50% - 1.5rem); z-index: 2; }
+    .arrow--prev { left: -0.5rem; }
+    .arrow--next { right: -0.5rem; }
+  }
+</style>
+
+<script>
+  import '../scripts/carousel.ts';
+</script>

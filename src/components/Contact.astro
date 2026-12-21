@@ -1,0 +1,149 @@
+---
+// Sin proveedor de envío todavía: al definir PUBLIC_FORM_ENDPOINT el formulario hace POST (JSON) a esa URL.
+const endpoint = import.meta.env.PUBLIC_FORM_ENDPOINT ?? '';
+const services = [
+  { value: 'web', label: 'Página web para mi negocio' },
+  { value: 'pedidos', label: 'Aplicación de gestión de pedidos' },
+  { value: 'carta', label: 'Carta digital con QR' },
+  { value: 'resenas', label: 'QR para conseguir reseñas' },
+  { value: 'otro', label: 'Otra cosa' },
+];
+---
+<section class="section contact" id="contacto" aria-labelledby="contacto-title">
+  <div class="section__inner contact__grid">
+    <div class="contact__intro">
+      <h2 class="h2" id="contacto-title" data-reveal>¿Hacemos realidad <em>tu proyecto?</em></h2>
+      <p class="lead" data-reveal>
+        Cuéntanos qué necesitas y te respondemos por email con los siguientes pasos, sin compromiso.
+      </p>
+    </div>
+
+    <form class="form" data-form data-endpoint={endpoint} novalidate data-reveal>
+      <div class="field">
+        <label for="f-nombre">Nombre</label>
+        <input id="f-nombre" name="nombre" type="text" autocomplete="name" required maxlength="80" aria-describedby="e-nombre" />
+        <p class="field__error" id="e-nombre" data-error-for="nombre"></p>
+      </div>
+      <div class="field">
+        <label for="f-email">Email</label>
+        <input id="f-email" name="email" type="email" autocomplete="email" inputmode="email" required maxlength="120" aria-describedby="e-email" />
+        <p class="field__error" id="e-email" data-error-for="email"></p>
+      </div>
+      <div class="field">
+        <label for="f-servicio">Servicio</label>
+        <div class="select">
+          <select id="f-servicio" name="servicio" required aria-describedby="e-servicio">
+            <option value="">Elige un servicio</option>
+            {services.map((s) => <option value={s.value}>{s.label}</option>)}
+          </select>
+          <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3.500 6 4.500 4.500L12.500 6" /></svg>
+        </div>
+        <p class="field__error" id="e-servicio" data-error-for="servicio"></p>
+      </div>
+      <div class="field">
+        <label for="f-mensaje">Mensaje</label>
+        <textarea id="f-mensaje" name="mensaje" rows="5" required minlength="10" maxlength="2000" aria-describedby="e-mensaje"></textarea>
+        <p class="field__error" id="e-mensaje" data-error-for="mensaje"></p>
+      </div>
+      <!-- Trampa para bots: los usuarios no ven ni alcanzan este campo -->
+      <div class="hp" aria-hidden="true">
+        <label for="f-web">No rellenes este campo</label>
+        <input id="f-web" name="web" type="text" tabindex="-1" autocomplete="off" />
+      </div>
+
+      <button class="btn btn--primary form__submit" type="submit" data-sweep>Enviar solicitud</button>
+      {!endpoint && <p class="form__note">El envío aún no está conectado: el formulario valida los datos, pero la solicitud no se envía.</p>}
+      <p class="form__status" role="status" aria-live="polite" data-status></p>
+    </form>
+
+    <div class="done" data-done hidden tabindex="-1">
+      <svg viewBox="0 0 48 48" width="48" height="48" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="24" cy="24" r="21" /><path d="m15 24.500 6.500 6.500L33.500 18" /></svg>
+      <h3 class="done__title" data-done-title>Solicitud enviada</h3>
+      <p class="done__text" data-done-text>Gracias. Te responderemos por email.</p>
+      <button class="btn" type="button" data-again>Enviar otra solicitud</button>
+    </div>
+  </div>
+</section>
+
+<footer class="footer">
+  <p class="footer__brand"><span>cLoak</span> <span class="mono">Studios</span></p>
+  <nav aria-label="Pie de página">
+    <ul class="footer__nav">
+      <li><a href="#servicios">Servicios</a></li>
+      <li><a href="#proceso">Proceso</a></li>
+      <li><a href="#sobre">Sobre cLoak</a></li>
+      <li><a href="#portada">Volver arriba</a></li>
+    </ul>
+  </nav>
+  <p class="footer__legal">© {new Date().getFullYear()} cLoak Studios</p>
+</footer>
+
+<style>
+  .contact { overflow: clip; }
+  .contact__grid { position: relative; display: grid; gap: clamp(2rem, 5vw, 4rem); }
+
+  .form, .done {
+    padding: clamp(1.25rem, 3.5vw, 2.5rem);
+    border: 1px solid var(--line); border-radius: calc(var(--radius) * 1.5);
+    background: rgb(10 10 12 / 0.9);
+  }
+  .form { display: grid; gap: 1.25rem; }
+  .field { display: grid; gap: 0.5rem; }
+  .field label { font: 600 var(--fs-small) / 1.2 var(--font-text); }
+  .field :is(input, select, textarea) {
+    width: 100%; min-height: 3.25rem; padding: 0.875rem 1rem;
+    border: 1px solid var(--line-strong); border-radius: var(--radius);
+    background: var(--surface-2); color: var(--text); caret-color: var(--violet-soft);
+    transition: border-color var(--t-micro) var(--ease), box-shadow var(--t-content) var(--ease), background-color var(--t-micro) var(--ease);
+  }
+  .field textarea { resize: vertical; min-height: 8rem; line-height: 1.5; }
+  .field :is(input, select, textarea):hover { border-color: rgb(185 162 255 / 0.5); }
+  /* Foco luminoso */
+  .field :is(input, select, textarea):focus-visible {
+    outline: none; border-color: var(--violet-soft); background: #150d26;
+    box-shadow: 0 0 0 3px rgb(139 92 246 / 0.35), 0 10px 30px -12px rgb(139 92 246 / 0.7);
+  }
+  .field :is(input, select, textarea)[aria-invalid='true'] { border-color: var(--danger); }
+  .select { position: relative; }
+  .select select { appearance: none; padding-right: 2.75rem; }
+  .select svg { position: absolute; right: 1rem; top: 50%; translate: 0 -50%; color: var(--text-2); pointer-events: none; }
+  .field__error { color: var(--danger); font-size: var(--fs-small); }
+  .field__error:empty { display: none; }
+
+  .hp { position: absolute; left: -200vw; width: 1px; height: 1px; overflow: hidden; }
+
+  .form__submit { justify-self: start; margin-top: 0.25rem; }
+  .form__note { font-size: var(--fs-small); color: var(--text-2); }
+  .form__status { font-size: var(--fs-small); color: var(--text-2); }
+  .form__status:empty { display: none; }
+  .form__status[data-kind='error'] { color: var(--danger); }
+
+  .done { display: grid; justify-items: start; gap: 0.875rem; align-content: center; min-height: 22rem; }
+  .done[hidden], .form[hidden] { display: none; }
+  .done svg { color: var(--ok); }
+  .done__title { font: 700 var(--fs-h3) / 1.2 var(--font-display); }
+  .done__text { color: var(--text-2); max-width: 44ch; }
+  .done:focus-visible { outline-offset: -3px; }
+
+  .footer {
+    position: relative; z-index: 1;
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem 2rem;
+    padding: 2rem var(--gutter) 2.5rem; border-top: 1px solid var(--line);
+    background: var(--space); color: var(--text-2); font-size: var(--fs-small);
+  }
+  .footer__brand { display: flex; align-items: baseline; gap: 0.5rem; color: var(--text); }
+  .footer__brand span:first-child { font: 700 1.125rem / 1 var(--font-display); letter-spacing: -0.02em; }
+  .footer__brand .mono { color: var(--violet-soft); letter-spacing: 0.3em; font-size: 0.625rem; }
+  .footer__nav { display: flex; flex-wrap: wrap; gap: 0.25rem 1.5rem; }
+  .footer__nav a { display: inline-flex; align-items: center; min-height: 2.75rem; color: var(--text-2); text-decoration: none; }
+  .footer__nav a:hover { color: var(--text); text-decoration: underline; }
+
+  @media (min-width: 60rem) {
+    .contact__grid { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); align-items: start; }
+    .contact__intro { position: sticky; top: calc(var(--header-h) + 2rem); }
+  }
+</style>
+
+<script>
+  import '../scripts/contact.ts';
+</script>

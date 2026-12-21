@@ -1,0 +1,72 @@
+---
+const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
+---
+<section class="hero" id="portada" aria-labelledby="hero-title">
+  <div class="hero__stage" data-c data-c-lockup data-c-fit="0.8" data-c-ry="-0.26" data-c-rx="0.06" aria-hidden="true">
+    <img class="poster" src={`${base}assets/img/c-poster.webp`} alt="" width="1200" height="820" loading="lazy" decoding="async" />
+  </div>
+  <div class="hero__copy">
+    <h1 class="hero__title" id="hero-title">
+      <span class="hero__line" data-intro="line">Digitalizamos tu negocio.</span>
+      <em class="hero__line" data-intro="line">Construimos lo que sueñas.</em>
+    </h1>
+    <div class="hero__actions" data-intro="cta">
+      <a class="btn btn--primary" href="#servicios" data-sweep>
+        Explorar servicios
+        <svg class="icon icon--down" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5v11M3.5 9 8 13.5 12.5 9" /></svg>
+      </a>
+    </div>
+  </div>
+  <button class="hero__skip mono" type="button" data-skip-intro>Saltar intro</button>
+</section>
+
+<style>
+  .hero {
+    position: relative;
+    display: grid;
+    grid-template-rows: minmax(0, 1fr) auto;
+    min-height: 100svh;
+    padding: var(--header-h) var(--gutter) clamp(2rem, 6vh, 4.5rem);
+    text-align: center;
+  }
+  /* Hueco reservado para el símbolo 3D: la escena lee este rectángulo para encuadrar la C */
+  .hero__stage {
+    position: relative;
+    min-height: clamp(11rem, 34svh, 26rem);
+    width: min(100%, 60rem);
+    margin-inline: auto;
+    /* El logo se gira arrastrándolo; el gesto vertical sigue siendo scroll */
+    touch-action: pan-y; -webkit-user-select: none; user-select: none;
+  }
+  .hero__stage:global(.is-live) { cursor: grab; }
+  .hero__stage:global(.is-dragging) { cursor: grabbing; }
+  .hero__copy { display: grid; justify-items: center; }
+  .hero__title {
+    font: 700 var(--fs-hero) / 1.04 var(--font-display);
+    letter-spacing: -0.035em;
+  }
+  .hero__line { display: block; text-wrap: balance; }
+
+  .hero__actions { margin-top: clamp(1.5rem, 3.6vh, 2.5rem); }
+
+  /* Botón de salto: solo existe mientras dura la intro */
+  .hero__skip {
+    position: absolute; right: var(--gutter); bottom: 1.25rem;
+    display: none; min-height: 2.75rem; padding: 0 0.875rem;
+    border: 1px solid var(--line); border-radius: var(--radius-pill);
+    background: var(--space); color: var(--text-2); cursor: pointer;
+  }
+  .hero__skip:hover { color: var(--text); border-color: var(--line-strong); }
+  :global(html.motion:not(.intro-done)) .hero__skip { display: inline-flex; align-items: center; }
+
+  /* Durante la animación de carga solo está la C; al terminar el texto entra escalonado */
+  @keyframes rise {
+    from { opacity: 0; transform: translateY(1.25rem); filter: blur(6px); }
+    to { opacity: 1; transform: none; filter: none; }
+  }
+  :global(html.motion.intro-done:not(.intro-skip)) :is(.hero__line, .hero__actions) {
+    animation: rise 900ms var(--ease) both;
+  }
+  :global(html.motion.intro-done:not(.intro-skip)) .hero__line:nth-child(2) { animation-delay: 140ms; }
+  :global(html.motion.intro-done:not(.intro-skip)) .hero__actions { animation-delay: 320ms; }
+</style>
