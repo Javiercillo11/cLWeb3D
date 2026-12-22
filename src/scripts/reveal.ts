@@ -39,5 +39,10 @@ if (document.documentElement.classList.contains('motion')) {
       { rootMargin: '0px 0px -72% 0px' },
     );
     enter.observe(contact);
+    // Llegando por un botón ya se ve entero en la pantalla del dispositivo (scripts/travel.ts): no vuelve a entrar.
+    document.addEventListener('contact:ready', () => {
+      enter.disconnect();
+      for (const el of contact.querySelectorAll('[data-reveal], [data-form]')) el.classList.add('is-in');
+    });
   }
 }

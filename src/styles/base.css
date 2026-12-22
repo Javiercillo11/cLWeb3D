@@ -71,11 +71,8 @@ a { color: var(--text); text-underline-offset: 0.2em; }
 html.gl-on .stage { opacity: 1; }
 html:not(.gl-pending) .stage { display: none; }
 
-/* ---------- «Inicio» de Contacto: la luz que llena la página (scripts/portal.ts) ---------- */
-.portal-light { position: fixed; inset: 0; z-index: 60; width: 100%; height: 100%; touch-action: none; will-change: opacity; }
-
-/* Foto de Contacto mientras se cambia de sitio, por debajo de la cabecera (scripts/leave.ts) */
-.contact-photo { position: fixed; inset: 0; z-index: 10; width: 100vw; height: 100%; max-width: none; pointer-events: none; }
+/* Foto de la sección mientras se cambia de sitio, por debajo de la cabecera (scripts/travel.ts) */
+.section-photo { position: fixed; inset: 0; z-index: 10; width: 100vw; height: 100%; max-width: none; pointer-events: none; }
 
 /* ---------- Servicios: el lado blanco ---------- */
 /* Con 3D lo dibuja three/room.ts a partir de esta misma forma: un muro con grosor y una sala detrás. */

@@ -22,6 +22,7 @@ import {
 } from 'three';
 import { wantsPhone } from '../scripts/portrait';
 import { split } from '../scripts/split';
+import type { Skin, Trip } from '../scripts/travel';
 import { EASE } from './ease';
 import { clamp01, damp, lerp, smooth } from './math';
 import { loadModel } from './models';
@@ -64,6 +65,8 @@ const SWAP = 0.6;
 const BRIDGE = { go: 3.2, back: 2.4 };
 /** El tramo todo en negro (dispositivo centrado, cerrándose) va más rápido. Empieza y acaba en reposo: el cambio no se nota. */
 const DARK = { from: PHASE.away[1], to: PHASE.close[1], rate: 1.5 };
+/** Dispositivo cerrado y sala a oscuras: ahí un viaje entre secciones cambia de imagen y da la vuelta. */
+const CLOSED = PHASE.close[1];
 /** Los vídeos de las pantallas van más rápidos que como se grabaron: que se note enseguida que se mueven. */
 const CLIP_RATE = 1.5;
 const PITCH_MAX = 0.6;
@@ -214,8 +217,12 @@ export class DeviceActor {
   private svcBody = document.querySelector<HTMLElement>('[data-svc-body]');
   private videoTex?: VideoTexture;
   private posterTex?: Texture;
-  /** Foto de Contacto: ocupa el lugar de la portada al volver desde allí (scripts/leave.ts). */
+  /** Foto de «El proceso» o de Contacto: ocupa el lugar de la portada en los viajes con botón (scripts/travel.ts). */
   private photo?: Texture;
+  /** Cómo va la cabecera sobre esa foto. */
+  private skin?: Skin;
+  /** Viaje entre secciones: hasta cerrarse y, con la imagen de destino (`back`), de vuelta. */
+  private trip?: Trip & { back: boolean; relay: boolean };
   /** Imagen de la portada en pantalla: centro y ancho en píxeles, tal como la encuadra `object-fit: cover`. */
   private frame = { x: 0, y: 0, w: 1, h: 1 };
   /** Scroll en el que empieza Servicios. */
@@ -440,7 +447,13 @@ export class DeviceActor {
     this.ready = true;
     void this.stand.show(this.el.dataset.stand);
 
-    document.addEventListener('svc:arrive', (e) => this.arrive((e as CustomEvent<HTMLCanvasElement>).detail));
+    document.addEventListener('svc:arrive', (e) => {
+      const { view, skin } = (e as CustomEvent<{ view: HTMLCanvasElement; skin?: Skin }>).detail;
+      this.show(view, skin);
+      this.q = 0;
+    });
+    document.addEventListener('svc:trip', (e) => this.depart((e as CustomEvent<Trip>).detail));
+    document.addEventListener('trip:cancel', () => this.release());
     document.addEventListener('svc:change', (e) => this.onChange((e as CustomEvent<Change>).detail));
     this.bindInput();
     // El resto de capturas se descargan después, sin prisa.
@@ -463,14 +476,52 @@ export class DeviceActor {
     document.documentElement.classList.add('has-bridge');
   }
 
-  /** Se llega a Servicios desde Contacto: el paso empieza de cero, con su foto en la pantalla. */
-  private arrive(view: HTMLCanvasElement) {
+  /** Pone en la pantalla la foto de una sección en lugar de la portada, o la quita. */
+  private show(view?: HTMLCanvasElement, skin?: Skin) {
     this.photo?.dispose();
+    this.photo = undefined;
+    this.skin = skin;
+    if (!view) return;
     this.photo = new CanvasTexture(view);
     this.photo.flipY = false;
     this.photo.minFilter = LinearMipmapLinearFilter;
     this.photo.anisotropy = 4;
+  }
+
+  /** Empieza un viaje: desde Servicios el dispositivo ya está a la vista; desde las demás, su imagen llena la ventana. */
+  private depart(trip: Trip) {
+    this.trip = { ...trip, back: false, relay: trip.inside && this.kind !== this.introKind };
+    void this.stand.show();
+    if (trip.inside) return;
+    this.show(trip.from, trip.fromSkin);
+    this.setKind(this.introKind);
     this.q = 0;
+  }
+
+  /** Pasos del viaje: al cerrarse, relevo de imagen; al llenar otra vez la ventana, se ha llegado. */
+  private turn(trip: NonNullable<DeviceActor['trip']>) {
+    if (Math.abs(this.q - (trip.back ? 0 : CLOSED)) > 1e-4) return;
+    if (trip.back) {
+      this.trip = undefined;
+      trip.end();
+      return;
+    }
+    trip.back = true;
+    this.setKind(this.introKind);
+    this.show(trip.dark(), trip.toSkin);
+  }
+
+  /** Tras un viaje, el dispositivo y la captura vuelven a ser los del servicio que toca. */
+  private async restore() {
+    const { kind, screen } = this.el.dataset as { kind: Kind; screen: string };
+    if (this.kind === kind && this.screen === screen) return;
+    const tex = await this.texture(screen);
+    if (this.bridging || this.el.dataset.screen !== screen) return;
+    this.setKind(kind);
+    this.screen = screen;
+    const u = this.screens[kind].uniforms;
+    u.uB.value = tex;
+    u.uMix.value = 1;
   }
 
   /** Sube las texturas antes de usarlas, para que el primer scroll no dé un tirón. */
@@ -481,7 +532,9 @@ export class DeviceActor {
 
   /** Luz de la escena durante el paso: la portada va a oscuras y el dispositivo se ilumina al alejarse. */
   get glow() {
-    return smooth(0.04, 0.26, this.q);
+    // Si en el viaje el móvil da paso al portátil, el relevo es a oscuras.
+    const relay = this.trip?.relay ? smooth(0, 0.08, Math.abs(this.q - CLOSED)) : 1;
+    return smooth(0.04, 0.26, this.q) * relay;
   }
 
   /**
@@ -519,10 +572,15 @@ export class DeviceActor {
 
   /** Devuelve la página a su estado normal, sin nada de la transición. */
   release() {
+    if (this.trip) {
+      const { end } = this.trip;
+      this.trip = undefined;
+      end();
+    }
     if (!this.bridging) return;
     this.bridging = false;
-    this.photo?.dispose();
-    this.photo = undefined;
+    this.show();
+    void this.restore();
     document.documentElement.classList.remove('bridge', 'is-bridging');
     if (this.lid) this.lid.rotation.x = LID_OPEN;
     for (const k of ['pc', 'ph'] as Kind[]) this.screens[k].uniforms.uPower.value = 1;
@@ -614,8 +672,10 @@ export class DeviceActor {
     this.lamp = smooth(0.03, 0.3, q) * (1 - smooth(0.62, 0.95, q));
     this.ground.shade = move * (1 - 0.7 * shut);
     const { classList } = document.documentElement;
-    classList.toggle('on-light', light > 0.35);
-    classList.toggle('nav-dark', light > 0.8);
+    // Con la foto casi a pantalla completa, la cabecera es la de su sección.
+    const full = this.photo && q < 0.12 ? this.skin : undefined;
+    classList.toggle('on-light', full?.light ?? light > 0.35);
+    classList.toggle('nav-dark', full?.nav ?? light > 0.8);
     if (this.heroCopy) this.heroCopy.style.opacity = String(1 - smooth(0, 0.1, q));
     if (this.svcBody) this.svcBody.style.opacity = String(at(PHASE.text));
   }
@@ -710,9 +770,10 @@ export class DeviceActor {
     if (d.reason === 'init') return;
     this.measure(); // al cambiar de servicio el hueco cambia de lado
     void this.stand.show(d.stand);
+    if (this.trip) return; // lo pone `restore` al acabar
     const tex = await this.texture(d.screen);
-    if (!this.opened) {
-      // Aún no ha entrado en pantalla: se prepara el estado sin animar.
+    if (!this.opened || this.photo) {
+      // Aún no ha entrado en pantalla, o lleva la foto de otra sección: se prepara el estado sin animar.
       this.setKind(d.kind);
       this.screen = d.screen;
       this.screens[d.kind].uniforms.uB.value = tex;
@@ -766,18 +827,20 @@ export class DeviceActor {
     const p = clamp01(scroll / this.end);
     scroll -= this.pinned();
     const can = !!this.posterTex && this.frame.w > 1;
-    // Más allá de Servicios (enlace a Contacto) el paso se da por terminado; al volver por el portal, también.
-    if (this.q < 0 || !can || document.documentElement.classList.contains('portal') || scroll > this.end + vh * 0.5) this.q = p;
+    const { trip } = this;
+    // Más allá de Servicios el paso se da por terminado.
+    if (!trip && (this.q < 0 || !can || scroll > this.end + vh * 0.5)) this.q = p;
     else {
       // En marcha cuenta el tiempo real: en un equipo lento da saltos, pero no se alarga (`dt` viene limitado).
       const rate = this.q >= DARK.from && this.q < DARK.to ? DARK.rate : 1;
       const step = (this.bridging ? Math.min(0.4, time - this.last) : dt) * rate;
-      this.q += Math.min(step / BRIDGE.go, Math.max(-step / BRIDGE.back, p - this.q));
+      this.q += Math.min(step / BRIDGE.go, Math.max(-step / BRIDGE.back, (trip ? (trip.back ? 0 : CLOSED) : p) - this.q));
     }
+    if (trip) this.turn(trip);
     this.last = time;
     const q = this.q;
     const ended = (v: number) => Math.abs(q - v) < 0.001 && Math.abs(p - v) < 0.001;
-    const bridging = can && !ended(0) && !ended(1);
+    const bridging = !!trip || (can && !ended(0) && !ended(1));
     if (bridging && !this.bridging) {
       this.bridging = true;
       // Un cambio a medias se da por terminado, y las vueltas completas no se deshacen.
@@ -794,14 +857,14 @@ export class DeviceActor {
       this.release();
     }
     // Mientras se mueve, scripts/snap.ts no admite otro salto.
-    document.documentElement.classList.toggle('is-bridging', bridging && Math.abs(p - q) > 0.001);
+    document.documentElement.classList.toggle('is-bridging', !!trip || (bridging && Math.abs(p - q) > 0.001));
     this.offset = bridging ? 0 : scroll - this.end;
     // En «El proceso» sigue haciendo falta la sala, ya sin dispositivos.
     this.visible = bridging || (p > 0.001 && this.offset < vh * 2);
     const here = this.visible && this.offset < vh;
     this.carry(this.visible && !here);
     this.root.visible = here;
-    this.stand.root.visible = here && this.stand.shown && !this.photo; // desde Contacto no viene el del último servicio
+    this.stand.root.visible = here && this.stand.shown && !this.photo; // no viene de otra sección con el del último servicio
     this.syncClip(here, this.opened && (!bridging || q >= PHASE.open[0]));
     if (!this.visible) {
       this.seal(0);

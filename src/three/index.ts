@@ -90,6 +90,14 @@ export async function boot(canvas: HTMLCanvasElement): Promise<void> {
   actor.warm(renderer.gl);
   devices = actor;
   renderer.setWanted(true);
+  document.addEventListener('svc:trip', () => renderer.setWanted(true));
+  // El muro de «El proceso», para su foto (scripts/travel.ts): se dibuja y se copia; el siguiente fotograma lo repone.
+  document.addEventListener('room:photo', (e) => {
+    const bare = { ...actor.ground, shade: 0 };
+    room.update(0, performance.now() / 1000, { opening: 1, look: 1, lamp: 0, onward: 1, calm: 0, ground: bare, ground2: bare });
+    renderer.gl.render(room.scene, stage.camera);
+    (e as CustomEvent<(c: HTMLCanvasElement) => void>).detail(canvas);
+  });
   // Si se llega a Servicios sin pasar por la portada, el portátil se abre al verse.
   const enter = new IntersectionObserver(
     ([e]) => {

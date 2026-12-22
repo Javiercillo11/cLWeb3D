@@ -25,7 +25,7 @@ Landing de una sola página: Astro (estático) + Three.js + GSAP. El contenido v
 - `src/styles/` — tokens de marca y estilos base.
 - `src/scripts/` — arranque (`app.ts`), vídeo de la portada (`hero.ts`), salto por pantallas (`snap.ts`), servicios (`carousel.ts`), hilo musical (`sound.ts`), formulario y revelados.
 - `src/three/` — isla 3D: `renderer` (único canvas y bucle), `stage` (escena, luces, entorno, halos), `models` (carga GLB), `devices` (portátil y móvil, y el paso de la portada a su pantalla), `quality` (calidad adaptativa); `materials` y `sketches` solo los usa `/bocetos/`.
-- `src/scripts/leave.ts` — «Servicios» desde Contacto: hace una foto de Contacto y `devices` la aleja en la pantalla del dispositivo.
+- `src/scripts/travel.ts` — cambio de sección con botones: hace fotos de las secciones y `devices` las lleva a la pantalla del dispositivo.
 - `blender/cloak_web.blend` — fuente de los modelos (escena `cLoak_Web`).
 
 ## De la portada a Servicios
@@ -34,7 +34,11 @@ El fondo de Servicios es `room.ts`: lee la forma del rayo de `--light-shape` (`b
 
 Al hacer scroll, `devices.ts` dibuja el vídeo en la pantalla del portátil (o del móvil 3D si la ventana es vertical, ver `scripts/portrait.ts`), encajado al píxel con el de la portada, y lo lleva hasta su hueco `[data-device]` siguiendo el guion `PHASE` (alejarse, cerrarse, entrar el blanco, colocarse, abrirse). El paso tiene su propia duración (`BRIDGE`) y persigue al scroll. Por eso los vídeos tienen la proporción de esas pantallas (16:9 y 540:1177) y llevan el fundido con el fondo ya aplicado: si se cambian, hay que pasarlos por `tools/hero-video.mjs`. El lado blanco de Servicios entra durante el paso con `.light` (`base.css`, movido por `devices.ts`) por debajo del 3D, y después `.svc__light`, con la misma forma (`--light-shape`). Sin WebGL o con movimiento reducido las secciones pasan con scroll normal.
 
-De Servicios a «El proceso» va atado al scroll (`seal` en `devices.ts`): los objetos se retiran y el muro pasa al corte de esa sección (`--cut` en `Process.astro`). Al seguir bajando, el lienzo sube con la página y empalma con el muro de Contacto, que es un sombreador con la misma piedra en su propio lienzo (`scripts/wall.ts`) y llega hasta el final del pie. Su botón «Inicio» vuelve a la portada por la puerta de luz (`scripts/portal.ts`).
+De Servicios a «El proceso» va atado al scroll (`seal` en `devices.ts`): los objetos se retiran y el muro pasa al corte de esa sección (`--cut` en `Process.astro`). Al seguir bajando, el lienzo sube con la página y empalma con el muro de Contacto, que es un sombreador con la misma piedra en su propio lienzo (`scripts/wall.ts`) y llega hasta el final del pie.
+
+## Cambio de sección con botones
+
+Los pasos anteriores son los del scroll (y las teclas). Los botones y enlaces que llevan a otra sección usan siempre el dispositivo (`scripts/travel.ts`, `depart` y `turn` en `devices.ts`): la sección se aleja hasta su pantalla, se cierra a oscuras y se abre con la de destino, en la que se entra. Hacia Servicios sigue el mismo paso que desde la portada. Sin WebGL, los botones hacen el salto con scroll.
 
 ## Pendiente de configurar
 

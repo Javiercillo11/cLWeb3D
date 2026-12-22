@@ -265,7 +265,7 @@ export class Room {
         (e) => e.pointerType === 'mouse' && this.pointer.set((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2),
         { passive: true },
       );
-    // Desde Contacto (scripts/leave.ts) la escena está a oscuras: el muro se coloca sin girar, o se vería la sala.
+    // En los viajes con botón (scripts/travel.ts) la escena está a oscuras: el muro se coloca sin girar, o se vería la sala.
     document.addEventListener('svc:change', () => this.measure(!document.documentElement.classList.contains('is-leaving')));
   }
 

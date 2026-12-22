@@ -106,24 +106,6 @@ test.describe('contacto', () => {
     });
   }
 
-  for (const [name, link] of [['de Contacto', '[data-portal]'], ['del menú', '[data-header] nav a[href="#portada"]']]) {
-    test(`el «Inicio» ${name} vuelve a la portada por la puerta de luz y lo deja todo en su sitio`, async ({ page }) => {
-      const errors = trackErrors(page);
-      await expect(page.locator('html')).toHaveClass(/has-bridge/, { timeout: 20_000 });
-      await page.locator(link).click();
-      await expect(page.locator('.portal-light')).toHaveCount(1);
-      await expect(page.locator('html')).not.toHaveClass(/portal/, { timeout: 25_000 });
-      await expect(page.locator('.portal-light')).toHaveCount(0);
-      expect(await page.evaluate(() => scrollY)).toBe(0);
-      await expect(page).toHaveURL(/#portada$/);
-      for (const s of ['[data-hero-media]', '[data-hero-copy]', '[data-header]']) {
-        await expect(page.locator(s)).toHaveCSS('opacity', '1');
-        await expect(page.locator(s)).toHaveCSS('transform', 'none');
-      }
-      expect(errors).toEqual([]);
-    });
-  }
-
   test('«Servicios» del menú: Contacto se aleja en la pantalla del dispositivo y queda el primer servicio', async ({ page }) => {
     test.setTimeout(90_000);
     await page.setViewportSize({ width: 800, height: 500 }); // por software, una foto grande tarda mucho
@@ -141,7 +123,7 @@ test.describe('contacto', () => {
     await page.locator('[data-header] nav a[href="#servicios"]').click();
     await expect(page.locator('html')).toHaveAttribute('data-arrived', '', { timeout: 12_000 });
     await expect(page.locator('html')).not.toHaveClass(/(^| )bridge|is-(leaving|snapping|bridging)/, { timeout: 25_000 });
-    await expect(page.locator('.contact-photo')).toHaveCount(0);
+    await expect(page.locator('.section-photo')).toHaveCount(0);
     await expect(page.locator('.slide.is-active h3')).toHaveText('Páginas web');
     expect(await page.evaluate(() => Math.round(document.getElementById('servicios')!.getBoundingClientRect().top))).toBe(0);
     await expect(page).toHaveURL(/#servicios$/);
@@ -153,9 +135,9 @@ test.describe('contacto', () => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('./');
     await page.goto('./#contacto');
-    await page.locator('[data-portal]').click();
+    await page.locator('#contacto a[href="#portada"]').click();
     await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
-    await expect(page.locator('.portal-light')).toHaveCount(0);
+    await expect(page.locator('.section-photo')).toHaveCount(0);
   });
 
   test('el campo trampa no es alcanzable con teclado ni visible', async ({ page }) => {

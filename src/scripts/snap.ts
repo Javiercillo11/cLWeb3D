@@ -1,9 +1,10 @@
 // Salto por pantallas: un gesto de scroll lleva, animado, a la sección siguiente o anterior.
-// Rueda, teclado y enlaces internos se gestionan aquí; en pantallas táctiles el salto lo hace
+// Rueda y teclado se gestionan aquí, y los botones que cambian de sección pasan a scripts/travel.ts; en pantallas táctiles el salto lo hace
 // el navegador con `scroll-snap` (ver base.css). Sin movimiento permitido el scroll es el normal.
 import gsap from 'gsap';
 import { CustomEase } from 'gsap/CustomEase';
 import { ScrollToPlugin } from 'gsap/ScrollToPlugin';
+import { travel } from './travel';
 
 const root = document.documentElement;
 const sections = [...document.querySelectorAll<HTMLElement>('main > section')];
@@ -37,7 +38,7 @@ if (root.classList.contains('motion') && sections.length > 1) {
 
   const topOf = (el: HTMLElement) => el.getBoundingClientRect().top + scrollY;
   /** El paso de la portada a Servicios sigue un rato después de llegar el scroll (three/devices.ts). */
-  const busy = () => !!tween?.isActive() || root.matches('.is-bridging, .portal, .is-leaving');
+  const busy = () => !!tween?.isActive() || root.matches('.is-bridging, .is-leaving');
 
   function animate(y: number) {
     const max = root.scrollHeight - innerHeight;
@@ -116,26 +117,49 @@ if (root.classList.contains('motion') && sections.length > 1) {
     animate(to);
   });
 
-  // «Scroll para ver más»: como un gesto hacia abajo.
+  /** Sección que ocupa el centro de la ventana. */
+  const current = () => sections.findLast((s) => s.getBoundingClientRect().top <= innerHeight / 2) ?? sections[0];
+
+  /** Un botón lleva a otra sección por la pantalla del dispositivo; si aún hay algo en marcha, en cuanto acabe. */
+  let queued: HTMLElement | undefined;
+  function visit(el: HTMLElement) {
+    const waiting = !!queued;
+    queued = el;
+    if (waiting) return;
+    const go = () => {
+      if (busy()) return void requestAnimationFrame(go);
+      const to = queued!;
+      queued = undefined;
+      const from = current();
+      if (from !== to && root.classList.contains('has-bridge')) return void travel(from, to);
+      // Sin 3D, o dentro de la misma sección, el salto con scroll.
+      animate(topOf(to));
+      history.pushState(null, '', `#${to.id}`);
+      to.tabIndex = -1;
+      to.focus({ preventScroll: true });
+    };
+    go();
+  }
+
+  // «Scroll para ver más», pulsado: el servicio siguiente o, si ya no quedan, la sección siguiente.
   document.querySelectorAll('[data-next]').forEach((b) =>
     b.addEventListener('click', () => {
       const to = busy() ? null : target(1);
-      if (to !== null) animate(to);
+      if (to === null) return;
+      const section = sections.findLast((s) => topOf(s) <= to + EDGE)!;
+      if (section === current()) animate(to);
+      else visit(section);
     }),
   );
 
-  // Enlaces internos a una sección: mismo salto animado.
+  // Enlaces internos a una sección.
   document.addEventListener('click', (e) => {
     const a = (e.target as Element).closest<HTMLAnchorElement>('a[href^="#"]');
     if (!a || e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey) return;
     const el = sections.find((s) => s.id && s.id === a.hash.slice(1));
     if (!el) return;
     e.preventDefault();
-    animate(topOf(el));
-    history.pushState(null, '', a.hash);
-    // El foco sigue al destino, como en la navegación nativa por ancla.
-    el.tabIndex = -1;
-    el.focus({ preventScroll: true });
+    visit(el);
   });
 } else {
   // Sin salto animado: una pantalla hacia abajo.

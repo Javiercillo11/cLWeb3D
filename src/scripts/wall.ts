@@ -126,12 +126,12 @@ function start(host: HTMLElement) {
 
 document.querySelectorAll<HTMLElement>('[data-wall]').forEach(start);
 
-/** La piedra, para la foto de Contacto (scripts/leave.ts). */
-export function stonePhoto() {
+/** La piedra de Contacto recién dibujada, para su foto (scripts/travel.ts): el lienzo no la conserva, hay que copiarla en la misma tarea. */
+export function stoneCanvas() {
   const draw = wall && drawings.get(wall);
-  if (!draw) return '';
-  draw(); // el lienzo no conserva lo dibujado: se lee en la misma tarea
-  return wall.querySelector('canvas')!.toDataURL('image/webp', 0.9);
+  if (!draw) return;
+  draw();
+  return wall.querySelector('canvas')!;
 }
 
 // En vertical entra desde arriba, atado al scroll; el texto, blanco, espera a tener el muro detrás. En ancho llega ya
