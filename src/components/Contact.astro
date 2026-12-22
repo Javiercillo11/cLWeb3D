@@ -4,9 +4,9 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
 const endpoint = import.meta.env.PUBLIC_FORM_ENDPOINT ?? '';
 const services = [
   { value: 'web', label: 'Página web para mi negocio' },
-  { value: 'pedidos', label: 'Aplicación de gestión de pedidos' },
+  { value: 'gestion', label: 'App para gestionar mi negocio' },
   { value: 'carta', label: 'Carta digital con QR' },
-  { value: 'resenas', label: 'QR para conseguir reseñas' },
+  { value: 'resenas', label: 'Placa NFC para conseguir reseñas' },
   { value: 'otro', label: 'Otra cosa' },
 ];
 ---
@@ -52,7 +52,10 @@ const services = [
         <input id="f-web" name="web" type="text" tabindex="-1" autocomplete="off" />
       </div>
 
-      <button class="btn btn--primary form__submit" type="submit">Enviar solicitud</button>
+      <button class="btn btn--primary form__submit" type="submit">
+        <span class="form__label">Enviar solicitud</span>
+        <svg class="form__check" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path pathLength="1" d="m6 12.500 4 4L18 8" /></svg>
+      </button>
       {!endpoint && <p class="form__note">El envío aún no está conectado: el formulario valida los datos, pero la solicitud no se envía.</p>}
       <p class="form__status" role="status" aria-live="polite" data-status></p>
     </form>
@@ -80,14 +83,30 @@ const services = [
 
 <style>
   /* Fondo propio: la escena 3D queda detrás mientras se va hacia arriba */
-  .contact { overflow: clip; background: var(--space); }
+  .contact { --light: 255 232 206; overflow: clip; background: var(--space); }
+  /* Mientras se cierra el muro se ve la escena; al acabar, su negro es el mismo que este */
+  :global(html.sealing) .contact { background: transparent; }
   .contact__grid { position: relative; display: grid; gap: clamp(2rem, 5vw, 4rem); }
 
   .form, .done {
+    position: relative;
     padding: clamp(1.25rem, 3.5vw, 2.5rem);
     border: 1px solid var(--line); border-radius: calc(var(--radius) * 1.5);
     background: var(--surface);
   }
+  /* La luz de la grieta: da una vuelta al borde al entrar y al enviar, y deja el formulario perfilado */
+  @property --lap { syntax: '<angle>'; inherits: true; initial-value: 60deg; }
+  :is(.form, .done)::before, :is(.form, .done)::after {
+    content: ''; position: absolute; inset: -1px; border-radius: inherit; padding: 1.5px; pointer-events: none; opacity: 0;
+    background: conic-gradient(from var(--lap), transparent 0 50%, rgb(var(--light) / 0.5) 80%, rgb(var(--light)) 97%, transparent);
+    mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  }
+  :is(.form, .done)::before { inset: -3px; padding: 5px; filter: blur(9px); }
+  .is-lit { border-color: rgb(var(--light) / 0.3); transition: border-color 900ms var(--ease) 500ms; animation: lap 1.5s cubic-bezier(0.45, 0, 0.2, 1) both; }
+  .is-lit::before, .is-lit::after { animation: glow 1.5s linear both; }
+  @keyframes lap { to { --lap: 440deg; } }
+  @keyframes glow { 0% { opacity: 0; } 12%, 65% { opacity: 1; } 100% { opacity: 0; } }
+
   .form { display: grid; gap: 1.25rem; }
   .field { display: grid; gap: 0.5rem; }
   .field label { font: 500 var(--fs-small) / 1.2 var(--font-text); }
@@ -101,8 +120,8 @@ const services = [
   .field :is(input, select, textarea):hover { border-color: rgb(255 255 255 / 0.4); }
   /* Foco */
   .field :is(input, select, textarea):focus-visible {
-    outline: none; border-color: var(--text); background: #181818;
-    box-shadow: 0 0 0 3px rgb(255 255 255 / 0.22);
+    outline: none; border-color: rgb(var(--light)); background: #181818;
+    box-shadow: 0 0 0 3px rgb(var(--light) / 0.24), 0 0 1.75rem rgb(var(--light) / 0.14);
   }
   .field :is(input, select, textarea)[aria-invalid='true'] { border-color: var(--danger); }
   .select { position: relative; }
@@ -114,6 +133,12 @@ const services = [
   .hp { position: absolute; left: -200vw; width: 1px; height: 1px; overflow: hidden; }
 
   .form__submit { justify-self: start; margin-top: 0.25rem; }
+  .form__check { position: absolute; left: 50%; top: 50%; translate: -50% -50%; }
+  .form__check path { stroke-dasharray: 1; stroke-dashoffset: 1; opacity: 0; }
+  /* Enviado: el botón se recoge en un círculo y se dibuja el check */
+  .form__submit.is-ok { width: 3rem !important; padding: 0; opacity: 1; transition: width 380ms var(--ease), padding 380ms var(--ease); }
+  .form__submit.is-ok .form__label { opacity: 0; transition: opacity 120ms linear; }
+  .form__submit.is-ok .form__check path { stroke-dashoffset: 0; opacity: 1; transition: stroke-dashoffset 300ms var(--ease) 240ms, opacity 1ms linear 240ms; }
   .form__note { font-size: var(--fs-small); color: var(--text-2); }
   .form__status { font-size: var(--fs-small); color: var(--text-2); }
   .form__status:empty { display: none; }

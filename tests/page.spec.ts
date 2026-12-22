@@ -67,7 +67,7 @@ test.describe('página completa', () => {
     await arrives('servicios');
     // Dentro de Servicios, cada paso es un servicio; tras el último llega Contacto.
     const title = page.locator('.slide.is-active h3');
-    for (const name of ['Gestión de pedidos', 'Carta digital con QR', 'QR para reseñas']) {
+    for (const name of ['Tu negocio en una app', 'Carta digital con QR', 'Placa NFC para reseñas']) {
       await page.keyboard.press('PageDown');
       await expect(title).toHaveText(name);
       await expect(page.locator('html')).not.toHaveClass(/is-(snapping|bridging)/, { timeout: 20_000 });
@@ -76,7 +76,7 @@ test.describe('página completa', () => {
     await arrives('contacto');
     await page.mouse.wheel(0, -120);
     await expect(title).toBeInViewport({ timeout: 20_000 });
-    await expect(title).toHaveText('QR para reseñas');
+    await expect(title).toHaveText('Placa NFC para reseñas');
     // Cada sección ocupa al menos una pantalla.
     const heights = await page.evaluate(() => [...document.querySelectorAll('main > section')].map((s) => s.getBoundingClientRect().height));
     for (const h of heights) expect(h).toBeGreaterThanOrEqual(900);

@@ -26,11 +26,13 @@ import { clamp01, damp, lerp, smooth } from './math';
 import { loadModel } from './models';
 import { type Ground, type Room, TILT } from './room';
 import { DIST, type Stage } from './stage';
+import { Stand } from './stand';
 
 type Kind = 'pc' | 'ph';
 interface Change {
   kind: Kind;
   screen: string;
+  stand?: string;
   dir: 1 | -1;
   reason: 'slide' | 'device' | 'init';
 }
@@ -40,6 +42,8 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
 const LID_OPEN = -1.7833; // rad (102,2°), la apertura con la que está modelado (tools/import-devices.mjs)
 /** Caja visual de cada dispositivo (unidades de modelo) para encuadrarlo en su hueco. */
 const BOX = { pc: { w: 3.3, h: 2.5 }, ph: { w: 1.2, h: 2.15 } };
+/** Móvil y soporte de mesa juntos: ancho del conjunto y a qué distancia de su centro va cada uno. El soporte, por fuera y algo más atrás. */
+const DUO = { w: 2.1, ph: 0.45, stand: 0.68 };
 /** Pose de reposo: el portátil, apenas desde arriba para que se vea el teclado. */
 const REST = { pc: { pitch: TILT }, ph: { pitch: 0 } };
 /** Giro de reposo con la sección partida: a la derecha de la pantalla y vuelto hacia el texto. */
@@ -56,7 +60,11 @@ const PHASE = { away: [0, 0.3], close: [0.36, 0.53], light: [0.53, 0.7], move: [
 /** Con el dispositivo cerrado, la pantalla cambia la portada por la web del servicio. */
 const SWAP = 0.6;
 /** Duración (s) de ida y de vuelta. Lleva su propio tiempo: en táctil el scroll llega antes que la animación. */
-const BRIDGE = { go: 3.8, back: 2.8 };
+const BRIDGE = { go: 3.2, back: 2.4 };
+/** El tramo todo en negro (dispositivo centrado, cerrándose) va más rápido. Empieza y acaba en reposo: el cambio no se nota. */
+const DARK = { from: PHASE.away[1], to: PHASE.close[1], rate: 1.5 };
+/** Los vídeos de las pantallas van más rápidos que como se grabaron: que se note enseguida que se mueven. */
+const CLIP_RATE = 1.5;
 const PITCH_MAX = 0.6;
 /** Segundos sin tocarlo antes de volver a la pose de reposo. */
 const SETTLE_AFTER = 2.4;
@@ -180,6 +188,7 @@ export class DeviceActor {
   private kind: Kind = 'pc';
   private opened = false;
   private ready = false;
+  private stand: Stand;
   /** Valores animados por GSAP. */
   private pose = { spin: 0, kick: 0, scale: 0.9 };
   /** Encuadre actual: escala, centro (documento, px) y giro de reposo; siguen a su hueco con suavidad. */
@@ -226,7 +235,9 @@ export class DeviceActor {
   /** Luz sobre la piedra del muro: solo en el paso. */
   lamp = 0;
   /** Píxeles que Servicios se ha ido hacia arriba al pasar a Contacto. */
-  offset = 0;
+  private offset = 0;
+  private contact = document.querySelector<HTMLElement>('.contact__grid');
+  private sealing = false;
   private entry?: gsap.core.Timeline;
 
   constructor(
@@ -239,7 +250,8 @@ export class DeviceActor {
     this.black = px;
     this.root.add(this.rig);
     this.root.visible = false;
-    stage.scene.add(this.root);
+    this.stand = new Stand(this.loader);
+    stage.scene.add(this.root, this.stand.root);
   }
 
   /** Píxeles que lleva fijo el contenido de Servicios. */
@@ -263,7 +275,9 @@ export class DeviceActor {
       const fit = Math.min(r.width / box.w, slot.h / box.h);
       vars.setProperty(`--${k}-w`, `${BOX[k].w * fit}px`);
       vars.setProperty(`--${k}-h`, `${BOX[k].h * fit}px`);
-      if (k === this.el.dataset.kind) vars.setProperty('--dev-h', `${BOX[k].h * fit}px`);
+      if (k !== this.el.dataset.kind) continue;
+      vars.setProperty('--dev-h', `${BOX[k].h * fit}px`);
+      vars.setProperty('--dev-x', `${-this.standSide() * DUO.ph * fit}px`);
     }
     const img = this.heroPoster;
     if (!img?.naturalWidth) return;
@@ -274,10 +288,21 @@ export class DeviceActor {
     this.frame = { x: b.left + (b.width - w) * px + w / 2, y: b.top + scrollY + (b.height - h) * py + h / 2, w, h };
   }
 
+  /** Lado del soporte: -1 izquierda, 1 derecha, 0 si el servicio no lleva. */
+  private standSide() {
+    if (!this.el.dataset.stand) return 0;
+    return document.documentElement.classList.contains('svc-flip') ? -1 : 1;
+  }
+
+  get ground2() {
+    return this.stand.ground;
+  }
+
   /** Con la sección partida el portátil va girado y a un lado: en perspectiva ocupa algo más que de frente. */
   private box(k: Kind) {
     const m = k === 'pc' && split.matches ? 1.16 : 1;
-    return { w: BOX[k].w * m, h: BOX[k].h * m };
+    const w = k === 'ph' && this.standSide() ? DUO.w : BOX[k].w;
+    return { w: w * m, h: BOX[k].h * m };
   }
 
   /** Centro (documento) y alto disponible en su hueco. */
@@ -289,23 +314,28 @@ export class DeviceActor {
     for (const [name, c] of this.clips) if (name !== except) c.video.pause();
   }
 
-  /** Reproduce el vídeo de la pantalla actual mientras se ve; hasta que arranca queda la captura. */
-  private syncClip(on: boolean) {
-    this.pauseClips(on ? this.screen : undefined);
+  /**
+   * Reproduce el vídeo de la pantalla actual mientras se ve; hasta que arranca queda la captura.
+   * Con el dispositivo sin abrir (`play` falso) solo se descarga, y espera en el primer fotograma.
+   */
+  private syncClip(on: boolean, play: boolean) {
+    this.pauseClips(on && play ? this.screen : undefined);
     const uni = this.screens[this.kind].uniforms;
     if (on && this.clipsAllowed) {
       let clip = this.clips.get(this.screen);
       const src = document.querySelector<HTMLElement>(`[data-shot='${this.screen}']`)?.dataset.clip;
       if (!clip && src) {
         const video = document.createElement('video');
-        Object.assign(video, { muted: true, loop: true, playsInline: true, src });
+        Object.assign(video, { muted: true, loop: true, playsInline: true, preload: 'auto', src, defaultPlaybackRate: CLIP_RATE, playbackRate: CLIP_RATE });
         const tex = new VideoTexture(video);
         tex.flipY = false;
         tex.generateMipmaps = true;
         tex.minFilter = LinearMipmapLinearFilter;
         tex.anisotropy = 8;
         this.clips.set(this.screen, (clip = { video, tex }));
-        video.play().catch(() => {});
+      }
+      if (clip && !play) {
+        if (clip.video.currentTime > 0 && !clip.video.seeking) clip.video.currentTime = 0;
       } else if (clip?.video.paused) clip.video.play().catch(() => {});
       if (clip && clip.video.readyState >= 2) uni.uB.value = clip.tex;
     }
@@ -328,7 +358,7 @@ export class DeviceActor {
 
   async load() {
     const kind = (this.el.dataset.kind as Kind) ?? 'pc';
-    const screen = this.el.dataset.screen ?? 'burger-pc';
+    const screen = this.el.dataset.screen ?? 'gym-pc';
     const [laptop, phone, first] = await Promise.all([loadModel('laptop'), loadModel('phone'), this.texture(screen)]);
     this.models = { pc: laptop, ph: phone };
 
@@ -400,6 +430,7 @@ export class DeviceActor {
     await this.loadHero();
     // Sigue oculto: lo enseña `update` cuando toca. Si no, se vería sobre la portada mientras se compila.
     this.ready = true;
+    void this.stand.show(this.el.dataset.stand);
 
     document.addEventListener('svc:change', (e) => this.onChange((e as CustomEvent<Change>).detail));
     this.bindInput();
@@ -432,6 +463,30 @@ export class DeviceActor {
   /** Luz de la escena durante el paso: la portada va a oscuras y el dispositivo se ilumina al alejarse. */
   get glow() {
     return smooth(0.04, 0.26, this.q);
+  }
+
+  /**
+   * Paso de Servicios a Contacto, atado al scroll (`c` de 0 a 1): el lienzo se queda quieto, los objetos se retiran
+   * hacia fuera, el muro se cierra sobre la sala y, ya a oscuras, aparece el formulario.
+   */
+  seal(c: number) {
+    const on = c > 0.002 && c < 0.998;
+    if (!on && !this.sealing) return;
+    const { classList } = document.documentElement;
+    if (on !== this.sealing) {
+      this.sealing = on;
+      classList.toggle('sealing', on);
+      if (!on) {
+        this.contact?.style.removeProperty('opacity');
+        this.svcBody?.style.removeProperty('opacity');
+        document.dispatchEvent(new Event('bridge:end'));
+        return;
+      }
+    }
+    classList.toggle('on-light', this.opening > 0.35);
+    classList.toggle('nav-dark', this.opening > 0.8);
+    if (this.svcBody) this.svcBody.style.opacity = String(1 - smooth(0, 0.3, c));
+    if (this.contact) this.contact.style.opacity = String(smooth(0.72, 0.96, c));
   }
 
   /** Devuelve la página a su estado normal, sin nada de la transición. */
@@ -623,6 +678,7 @@ export class DeviceActor {
   private async onChange(d: Change) {
     if (d.reason === 'init') return;
     this.measure(); // al cambiar de servicio el hueco cambia de lado
+    void this.stand.show(d.stand);
     const tex = await this.texture(d.screen);
     if (!this.opened) {
       // Aún no ha entrado en pantalla: se prepara el estado sin animar.
@@ -683,7 +739,8 @@ export class DeviceActor {
     if (this.q < 0 || !can || scroll > this.end + vh * 0.5) this.q = p;
     else {
       // En marcha cuenta el tiempo real: en un equipo lento da saltos, pero no se alarga (`dt` viene limitado).
-      const step = this.bridging ? Math.min(0.4, time - this.last) : dt;
+      const rate = this.q >= DARK.from && this.q < DARK.to ? DARK.rate : 1;
+      const step = (this.bridging ? Math.min(0.4, time - this.last) : dt) * rate;
       this.q += Math.min(step / BRIDGE.go, Math.max(-step / BRIDGE.back, p - this.q));
     }
     this.last = time;
@@ -710,8 +767,12 @@ export class DeviceActor {
     this.offset = bridging ? 0 : scroll - this.end;
     this.visible = bridging || (p > 0.001 && this.offset < vh);
     this.root.visible = this.visible;
-    this.syncClip(this.visible);
-    if (!this.visible) return;
+    this.stand.root.visible = this.visible && this.stand.shown;
+    this.syncClip(this.visible, this.opened && (!bridging || q >= PHASE.open[0]));
+    if (!this.visible) {
+      this.seal(0);
+      return;
+    }
 
     // Giro del usuario: inercia al soltar y, tras un rato quieto, vuelta suave al reposo.
     const u = this.user;
@@ -733,14 +794,15 @@ export class DeviceActor {
     const { mid, h } = this.slot();
     const fit = Math.min(r.w / box.w, h / box.h);
     const c = this.cur;
-    const to = { s: fit, x: r.x + r.w / 2, y: mid, yaw: this.yaw };
+    const side = this.standSide();
+    const to = { s: fit, x: r.x + r.w / 2 - side * DUO.ph * fit, y: mid, yaw: this.yaw };
     if (!c.s) Object.assign(c, to);
     c.s = damp(c.s, to.s, 10, dt);
     c.x = damp(c.x, to.x, 5, dt);
     c.y = damp(c.y, to.y, 8, dt);
     c.yaw = damp(c.yaw, to.yaw, 5, dt);
     const scale = this.cur.s * st.unitsPerPx * this.pose.scale;
-    // Su sitio con Servicios encajado; al pasar a Contacto se mueve el lienzo entero (`offset`).
+    // Su sitio con Servicios encajado.
     this.root.position.set(st.toWorldX(c.x), st.toWorldY(c.y - this.end), 0);
     this.root.scale.setScalar(scale);
     const rest = REST[this.kind];
@@ -748,6 +810,24 @@ export class DeviceActor {
     const face = c.yaw + Math.atan(this.room.eye.x / DIST);
     this.rig.rotation.set(rest.pitch + u.pitch, face + u.yaw + this.pose.spin + this.pose.kick, 0);
     this.settle(scale, face + u.yaw + this.pose.spin);
+    // El soporte se apoya a la misma altura que el móvil y gira con él, algo más vuelto hacia el centro.
+    if (side) {
+      const s = fit * st.unitsPerPx;
+      const x = st.toWorldX(r.x + r.w / 2 + side * DUO.stand * fit);
+      const y = st.toWorldY(mid - this.end) + s * this.foot.ph.y;
+      this.stand.aim(x, y, s, this.yaw - side * 0.22 + Math.atan(this.room.eye.x / DIST), this.room.eye.x);
+    }
+    // Al irse a Contacto salen por su lado (o hacia abajo en vertical), sin sombra ya.
+    const gone = this.bridging ? 0 : clamp01(this.offset / vh);
+    const out = smooth(0, 0.62, gone);
+    const away = this.root.position.x < 0 ? -1 : 1;
+    const dx = split.matches ? away * st.width * st.unitsPerPx * 0.62 * out : 0;
+    const dy = split.matches ? 0 : -st.height * st.unitsPerPx * 0.9 * out;
+    this.root.position.x += dx;
+    this.root.position.y += dy;
+    this.rig.rotation.y -= away * 0.7 * out;
+    this.ground.shade *= 1 - smooth(0, 0.3, gone);
+    this.stand.update(u.yaw - away * 0.7 * out, dx, dy, 1 - smooth(0, 0.3, gone));
 
     const uni = this.screens[this.kind].uniforms;
     uni.uIn.value = can && q < SWAP ? 0 : 1;
@@ -759,8 +839,10 @@ export class DeviceActor {
     }
     if (!this.bridging) {
       if (this.glass) this.glass.opacity = 1;
-      this.opening = this.look = 1;
+      this.opening = 1 - smooth(0.16, 0.9, gone);
+      this.look = 1;
       this.lamp = 0;
+      this.seal(gone);
       return;
     }
     this.playBridge(q);

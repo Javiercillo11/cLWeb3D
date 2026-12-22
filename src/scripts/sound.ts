@@ -355,9 +355,12 @@ if (btn) {
     } catch { /* sin almacenamiento */ }
     sync();
   });
+  // Encendida salvo que se haya apagado antes. El navegador no la deja sonar hasta el primer gesto.
+  let saved: string | null = null;
   try {
-    if (localStorage.getItem('sound') === 'on') music.enable();
+    saved = localStorage.getItem('sound');
   } catch { /* sin almacenamiento */ }
+  if (saved !== 'off') music.enable();
   size();
   addEventListener('resize', size);
   sync();

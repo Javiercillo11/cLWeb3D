@@ -51,6 +51,8 @@ export interface RoomState {
   /** Luz sobre la piedra durante el paso desde la portada. */
   lamp: number;
   ground: Ground;
+  /** Otro objeto junto al dispositivo, con su propia sombra. */
+  ground2: Ground;
 }
 
 /** Distancia al corte del muro (cuatro vértices). */
@@ -123,6 +125,9 @@ export class Room {
         uDev: { value: new Vector3() },
         uHalf: { value: new Vector2(1, 1) },
         uShade: { value: 0 },
+        uDev2: { value: new Vector3() },
+        uHalf2: { value: new Vector2(1, 1) },
+        uShade2: { value: 0 },
       },
       vertexShader: /* glsl */ `
         varying vec2 vP; uniform vec2 uSize;
@@ -131,8 +136,18 @@ export class Room {
         varying vec2 vP;
         uniform vec2 uSize; uniform vec3 uEye; uniform float uFloor;
         uniform vec3 uDev; uniform vec2 uHalf; uniform float uShade;
+        uniform vec3 uDev2; uniform vec2 uHalf2; uniform float uShade2;
         ${NOISE}
         float box(vec2 p, vec2 b) { vec2 d = abs(p) - b; return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0); }
+        // Sombra de un objeto: de contacto y otra larga hacia la cámara, porque la luz está detrás.
+        float shadow(vec2 hit, vec3 dev, vec2 size, float shade) {
+          vec2 p = hit - dev.xy;
+          float c = cos(dev.z), s = sin(dev.z);
+          vec2 r = vec2(c * p.x - s * p.y, s * p.x + c * p.y);
+          float touch = 1.0 - smoothstep(-0.06, 0.2, box(r, size));
+          float long_ = 1.0 - smoothstep(-0.35, 1.25, box(r - vec2(0.0, 0.55), size + vec2(-0.1, 0.1)));
+          return 1.0 - shade * (1.0 - (1.0 - 0.5 * touch) * (1.0 - 0.34 * long_));
+        }
         void main() {
           vec3 dir = vec3(vP, 0.0) - uEye;
           vec3 n = vec3(0.0, cos(${TILT}), sin(${TILT}));
@@ -150,13 +165,8 @@ export class Room {
           vec3 col = v * vec3(1.0, 0.996, 0.988);
 
           if (onFloor) {
-            // Sombra del dispositivo: de contacto y otra larga hacia la cámara, porque la luz está detrás.
-            vec2 p = hit.xz - uDev.xy;
-            float c = cos(uDev.z), s = sin(uDev.z);
-            vec2 r = vec2(c * p.x - s * p.y, s * p.x + c * p.y);
-            float touch = 1.0 - smoothstep(-0.06, 0.2, box(r, uHalf));
-            float long_ = 1.0 - smoothstep(-0.35, 1.25, box(r - vec2(0.0, 0.55), uHalf + vec2(-0.1, 0.1)));
-            col *= 1.0 - uShade * (1.0 - (1.0 - 0.5 * touch) * (1.0 - 0.34 * long_));
+            // Donde se juntan manda la más oscura: no se suman.
+            col *= min(shadow(hit.xz, uDev, uHalf, uShade), shadow(hit.xz, uDev2, uHalf2, uShade2));
           }
           // Tramado: sin él, un degradado tan suave hace escalones.
           col += (hash(gl_FragCoord.xy) - 0.5) / 255.0 * step(0.022, col.r);
@@ -292,7 +302,7 @@ export class Room {
   /**
    * Coloca muro, luz y ojo. El ojo es el de la cámara, que comparte con los dispositivos.
    */
-  update(dt: number, time: number, { opening: open, look, lamp, ground: g }: RoomState) {
+  update(dt: number, time: number, { opening: open, look, lamp, ground: g, ground2: g2 }: RoomState) {
     if (!this.to.pts.length) return;
     this.t = Math.min(1, this.t + dt / MORPH);
     const m = smooth(0, 1, this.t);
@@ -338,6 +348,9 @@ export class Room {
     b.uHalf.value.set(g.w, g.d);
     this.shared.uFloor.value = this.floor;
     b.uShade.value = g.shade;
+    b.uDev2.value.set(g2.x, g2.z, g2.yaw);
+    b.uHalf2.value.set(g2.w, g2.d);
+    b.uShade2.value = g2.shade;
   }
 
   /** Geometría del muro: cara y canto. Son 18 vértices, así que se rehace en cada fotograma. */

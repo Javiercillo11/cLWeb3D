@@ -6,31 +6,40 @@ const services = [
     title: 'Páginas web',
     text: 'Tu web en 3D: da un salto de calidad a tu negocio.',
     points: ['Diseño a tu medida', 'Igual de bien en el móvil que en el PC', 'Con reservas, carta o formulario, si los necesitas'],
-    screens: { pc: 'burger-pc', ph: 'burger-ph' },
+    screens: { pc: 'gym-pc', ph: 'gym-ph' },
     // Maqueta real: se reproduce en la pantalla y al pulsar el dispositivo se abre.
-    href: 'https://cloakstudiosapp.github.io/MaquetaHamburgueseria/',
+    href: 'https://cloakstudiosapp.github.io/MaquietaGym/',
+    site: 'Strong Gym',
     clips: true,
   },
   {
-    id: 'pedidos',
-    title: 'Gestión de pedidos',
-    text: 'Todos tus pedidos en un solo panel, desde el móvil o el PC.',
-    points: ['Nuevos, en cocina y listos, de un vistazo', 'Acepta y avanza cada pedido en un toque', 'Historial y clientes en el mismo sitio'],
-    screens: { pc: 'ped-pc', ph: 'ped-ph' },
+    id: 'gestion',
+    title: 'Tu negocio en una app',
+    text: 'Deja el papel y el Excel: lleva todo tu negocio desde un solo sitio.',
+    points: ['Hecha a la medida de cómo trabajas', 'Encuentra cualquier dato en segundos', 'Todo digital, desde el móvil o el PC'],
+    screens: { pc: 'app-pc', ph: 'app-ph' },
+    clips: true,
   },
   {
     id: 'carta',
     title: 'Carta digital con QR',
-    text: 'Tus clientes escanean y ven la carta. Tú la cambias al instante.',
-    points: ['Se abre con la cámara, sin descargas', 'Platos, precios y fotos siempre al día', 'Ordenada por categorías'],
-    screens: { ph: 'carta' },
+    text: 'Tus clientes escanean y ven la carta al momento.',
+    points: ['Soportes de mesa incluidos, con tu QR ya generado', 'Cambia platos, precios y fotos al instante', 'Se abre con la cámara, sin descargas'],
+    screens: { ph: 'burger-ph' },
+    href: 'https://cloakstudiosapp.github.io/MaquetaHamburgueseria/',
+    site: 'Lumbre & Miga',
+    clips: true,
+    // Soporte de mesa con QR y NFC, junto al móvil (three/stand.ts). Diseño: tools/stands.
+    stand: 'soporte-carta',
   },
   {
     id: 'resenas',
-    title: 'QR para reseñas',
-    text: 'Un escaneo y tus clientes te dejan su opinión.',
-    points: ['Lleva directo a tu página de reseñas', 'En la mesa, el mostrador o el ticket', 'Se abre con la cámara, sin descargas'],
-    screens: { ph: 'res' },
+    title: 'Placa NFC para reseñas',
+    text: 'Acercan el móvil a la placa y, por NFC, te dejan su opinión.',
+    points: ['Placas incluidas, ya configuradas y con tu QR', 'Lleva directo a tu página de reseñas', 'Sin descargas: acercar el móvil y listo'],
+    screens: { ph: 'resena-ph' },
+    clips: true,
+    stand: 'soporte-resenas',
   },
 ] as const;
 ---
@@ -52,6 +61,8 @@ const services = [
           data-pc={'pc' in s.screens ? s.screens.pc : ''}
           data-ph={s.screens.ph}
           data-href={'href' in s ? s.href : undefined}
+          data-stand={'stand' in s ? s.stand : undefined}
+          data-site={'site' in s ? s.site : undefined}
           aria-roledescription="diapositiva"
           aria-label={`${i + 1} de ${services.length}: ${s.title}`}
         >
@@ -84,7 +95,10 @@ const services = [
               )),
             )}
           </div>
-          <a class="device__link" data-device-link href={services[0].href} target="_blank" rel="noopener" draggable="false" aria-label="Abrir la web de ejemplo Lumbre &amp; Miga en una pestaña nueva"></a>
+          <a class="device__link" data-device-link href={services[0].href} target="_blank" rel="noopener" draggable="false" aria-label={`Abrir la web de ejemplo ${services[0].site} en una pestaña nueva`}>
+            <!-- Sigue al ratón sobre el dispositivo (scripts/carousel.ts) -->
+            <span class="peek" aria-hidden="true">Ver maqueta <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4.500 11.500 11.500 4.500M5.500 4.500h6v6" /></svg></span>
+          </a>
         </figure>
 
         <div class="carousel__controls">
@@ -166,12 +180,24 @@ const services = [
 
   /* Zona pulsable sobre el dispositivo; con 3D, devices.ts le da su tamaño exacto */
   .device__link {
-    position: absolute; left: 50%; top: var(--dev-y, 50%); translate: -50% -50%;
+    position: absolute; left: calc(50% + var(--dev-x, 0px)); top: var(--dev-y, 50%); translate: -50% -50%;
     width: var(--pc-w, min(100%, 44rem)); height: var(--pc-h, auto); max-height: 100%; aspect-ratio: 16 / 9;
     border-radius: 1rem; cursor: pointer; -webkit-tap-highlight-color: transparent;
   }
   .device[data-kind='ph'] .device__link { width: var(--ph-w, auto); height: var(--ph-h, 100%); max-width: 100%; aspect-ratio: 540 / 1177; }
   .device__link[hidden] { display: none; }
+  .peek {
+    position: absolute; left: var(--mx, 50%); top: var(--my, 50%); translate: -50% calc(-100% - 1rem);
+    display: inline-flex; align-items: center; gap: 0.5rem; width: max-content; padding: 0.75rem 1.125rem; border-radius: var(--radius-pill);
+    background: var(--white); color: var(--space); box-shadow: 0 0.5rem 1.75rem rgb(0 0 0 / 0.35);
+    font: 600 1rem / 1 var(--font-text); white-space: nowrap; pointer-events: none;
+    opacity: 0; scale: 0.8; transform-origin: 50% 100%;
+    transition: opacity var(--t-micro) linear, scale var(--t-content) var(--ease);
+  }
+  @media (hover: hover) { .device__link:hover .peek { opacity: 1; scale: 1; } }
+  .device__link:focus-visible .peek { opacity: 1; scale: 1; }
+  /* Al girarlo no estorba; durante el paso desde la portada aún no toca */
+  .device:global(.is-dragging) .peek, :global(html:is(.bridge, .sealing)) .peek { opacity: 0 !important; scale: 0.8; }
 
   /* Respaldo sin WebGL: la captura dentro de un marco de dispositivo */
   .device__fallback { display: grid; place-items: center; width: 100%; height: 100%; min-height: 0; }

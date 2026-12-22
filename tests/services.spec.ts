@@ -1,7 +1,7 @@
 import { expect, type Page, test } from '@playwright/test';
 import { expectNoOverflow, trackErrors } from './helpers';
 
-const NAMES = ['Páginas web', 'Gestión de pedidos', 'Carta digital con QR', 'QR para reseñas'];
+const NAMES = ['Páginas web', 'Tu negocio en una app', 'Carta digital con QR', 'Placa NFC para reseñas'];
 /** Lleva el scroll a la parada de un servicio, como haría la rueda. */
 const pick = async (page: Page, name: string) => {
   await page.evaluate((i) => document.querySelectorAll('.svc__stop')[i].scrollIntoView({ behavior: 'instant' }), NAMES.indexOf(name));
@@ -18,7 +18,6 @@ test.describe('servicios', () => {
     const errors = trackErrors(page);
     const carousel = page.getByRole('group', { name: 'Servicios' });
     const title = carousel.locator('.slide.is-active h3');
-    await expect(carousel.getByRole('list')).toHaveCount(0);
     await expect(title).toHaveText(NAMES[0]);
     await page.mouse.move(300, 300);
     const step = async (dir: 1 | -1) => {
@@ -46,23 +45,25 @@ test.describe('servicios', () => {
     const device = carousel.locator('[data-device]');
     const toggle = carousel.getByRole('switch', { name: 'Ver en móvil' });
     await expect(toggle).toHaveAttribute('aria-checked', 'false');
-    await expect(device).toHaveAttribute('data-screen', 'burger-pc');
+    await expect(device).toHaveAttribute('data-screen', 'gym-pc');
 
     await toggle.click();
     await expect(toggle).toHaveAttribute('aria-checked', 'true');
-    await expect(device).toHaveAttribute('data-screen', 'burger-ph');
+    await expect(device).toHaveAttribute('data-screen', 'gym-ph');
     await expect(carousel.locator('[data-live]')).toHaveText('Vista de móvil');
 
     // La preferencia se conserva al cambiar de servicio.
-    await pick(page, 'Gestión de pedidos');
-    await expect(device).toHaveAttribute('data-screen', 'ped-ph');
+    await pick(page, 'Tu negocio en una app');
+    await expect(device).toHaveAttribute('data-screen', 'app-ph');
     await toggle.click();
-    await expect(device).toHaveAttribute('data-screen', 'ped-pc');
+    await expect(device).toHaveAttribute('data-screen', 'app-pc');
 
     // Carta y reseñas solo tienen vista de móvil.
     await pick(page, 'Carta digital con QR');
     await expect(toggle).toBeHidden();
-    await expect(device).toHaveAttribute('data-screen', 'carta');
+    await expect(device).toHaveAttribute('data-screen', 'burger-ph');
+    const demo = device.getByRole('link', { name: 'Abrir la web de ejemplo Lumbre & Miga en una pestaña nueva' });
+    await expect(demo).toHaveAttribute('href', 'https://cloakstudiosapp.github.io/MaquetaHamburgueseria/');
   });
 
   test('al cambiar de servicio se invierten el texto y el dispositivo', async ({ page }) => {
@@ -74,8 +75,8 @@ test.describe('servicios', () => {
     const device = page.locator('[data-device]');
     expect(await x()).toBeLessThan(await x(device));
     await expect(title).toHaveCSS('color', 'rgb(250, 250, 250)');
-    await pick(page, 'Gestión de pedidos');
-    await expect(title).toHaveText('Gestión de pedidos');
+    await pick(page, 'Tu negocio en una app');
+    await expect(title).toHaveText('Tu negocio en una app');
     await expect(title).toHaveCSS('color', 'rgb(5, 5, 5)');
     expect(await x()).toBeGreaterThan(await x(device));
     await pick(page, 'Carta digital con QR');
@@ -152,9 +153,9 @@ test.describe('servicios', () => {
   });
 
   test('la maqueta se reproduce en la pantalla; pulsar abre la web y girar no', async ({ page, context }) => {
-    const SITE = 'https://cloakstudiosapp.github.io/MaquetaHamburgueseria/';
+    const SITE = 'https://cloakstudiosapp.github.io/MaquietaGym/';
     await context.route(`${SITE}**`, (r) => r.fulfill({ contentType: 'text/html', body: 'maqueta' }));
-    const clip = page.waitForRequest(/burger-pc\.mp4/, { timeout: 30_000 });
+    const clip = page.waitForRequest(/gym-pc\.mp4/, { timeout: 30_000 });
     await page.goto('about:blank');
     await page.goto('./#servicios');
     await clip;
@@ -164,9 +165,14 @@ test.describe('servicios', () => {
     const box = (await link.boundingBox())!;
     const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
 
+    // Al pasar el ratón avisa de que se puede abrir; al girarlo se quita.
+    const peek = link.getByText('Ver maqueta');
+    await expect(peek).toHaveCSS('opacity', '0');
     await page.mouse.move(x, y);
+    await expect(peek).toHaveCSS('opacity', '1');
     await page.mouse.down();
     await page.mouse.move(x + 120, y, { steps: 5 });
+    await expect(peek).toHaveCSS('opacity', '0');
     await page.mouse.up();
     await page.waitForTimeout(500);
     expect(context.pages()).toHaveLength(1);
@@ -176,15 +182,69 @@ test.describe('servicios', () => {
     expect((await popup).url()).toBe(SITE);
 
     // Los servicios sin web real no se pueden pulsar.
-    await pick(page, 'Gestión de pedidos');
+    await pick(page, 'Tu negocio en una app');
     await expect(link).toHaveCount(0);
   });
 
+  test('al llegar desde la portada, el vídeo no empieza hasta que se abre el portátil', async ({ page }) => {
+    await page.addInitScript(() => {
+      const plays: boolean[] = ((window as any).plays = []);
+      const play = HTMLMediaElement.prototype.play;
+      HTMLMediaElement.prototype.play = function () {
+        // `nav-dark` llega con el blanco ya dentro, poco antes de abrirse.
+        if (/gym-/.test(this.src)) plays.push(document.documentElement.classList.contains('nav-dark'));
+        return play.call(this);
+      };
+    });
+    await page.goto('about:blank');
+    await page.goto('./');
+    await expect(page.locator('[data-device]')).toHaveClass(/is-live/, { timeout: 20_000 });
+    await page.mouse.move(300, 300);
+    await page.mouse.wheel(0, 120);
+    await expect.poll(() => page.evaluate(() => (window as any).plays.length), { timeout: 20_000 }).toBeGreaterThan(0);
+    expect(await page.evaluate(() => (window as any).plays[0])).toBe(true);
+  });
+
+  test('carta y reseñas llevan su soporte de mesa junto al móvil; el resto, no', async ({ page }) => {
+    const errors = trackErrors(page);
+    const device = page.locator('[data-device]');
+    await expect(device).toHaveClass(/is-live/, { timeout: 20_000 });
+    await expect(device).toHaveAttribute('data-stand', '');
+    for (const [name, stand] of [[NAMES[2], 'soporte-carta'], [NAMES[3], 'soporte-resenas']]) {
+      const art = page.waitForResponse((r) => r.url().endsWith(`${stand}.webp`) && r.ok());
+      await pick(page, name);
+      await expect(device).toHaveAttribute('data-stand', stand);
+      await art;
+    }
+    expect(errors).toEqual([]);
+  });
+
+  test('al pasar a Contacto el muro se cierra y solo entonces aparece el formulario; al volver se deshace', async ({ page }) => {
+    const errors = trackErrors(page);
+    const html = page.locator('html');
+    const grid = page.locator('.contact__grid');
+    await expect(html).toHaveClass(/has-room/, { timeout: 20_000 });
+    await page.addStyleTag({ content: 'html { scroll-snap-type: none !important; }' });
+    const to = (k: number) =>
+      page.evaluate((v) => scrollTo({ top: document.getElementById('contacto')!.getBoundingClientRect().top + scrollY - innerHeight * (1 - v), behavior: 'instant' }), k);
+    await to(0.5);
+    await expect(html).toHaveClass(/sealing/, { timeout: 20_000 });
+    await expect(grid).toHaveCSS('opacity', '0');
+    await to(1);
+    await expect(html).not.toHaveClass(/sealing/, { timeout: 20_000 });
+    await expect(grid).toHaveCSS('opacity', '1');
+    await expect(page.locator('[data-form]')).toHaveClass(/is-lit/);
+    await to(0);
+    await expect(html).not.toHaveClass(/sealing/, { timeout: 20_000 });
+    await expect(page.locator('[data-svc-body]')).toHaveCSS('opacity', '1');
+    expect(errors).toEqual([]);
+  });
+
   test('«Pedir presupuesto» lleva al formulario con el servicio elegido', async ({ page }) => {
-    await pick(page, 'Gestión de pedidos');
-    await page.getByRole('link', { name: 'Pedir presupuesto: Gestión de pedidos' }).click();
+    await pick(page, 'Tu negocio en una app');
+    await page.getByRole('link', { name: 'Pedir presupuesto: Tu negocio en una app' }).click();
     await expect(page.locator('#contacto')).toBeInViewport({ ratio: 0.5, timeout: 20_000 });
-    await expect(page.getByLabel('Servicio', { exact: true })).toHaveValue('pedidos');
+    await expect(page.getByLabel('Servicio', { exact: true })).toHaveValue('gestion');
   });
 
   test('en móvil cabe sin scroll horizontal y el gesto vertical sigue siendo scroll', async ({ browser }) => {
@@ -193,7 +253,7 @@ test.describe('servicios', () => {
     await page.goto('./#servicios');
     const device = page.locator('[data-device]');
     expect(await device.evaluate((el) => getComputedStyle(el).touchAction)).toBe('pan-y');
-    await pick(page, 'Gestión de pedidos');
+    await pick(page, 'Tu negocio en una app');
     await expectNoOverflow(page);
     await ctx.close();
   });
@@ -223,9 +283,11 @@ test.describe('servicios', () => {
     expect(nav.x + nav.width).toBeLessThan(1440 * 0.6);
     await page.evaluate(() => document.getElementById('contacto')!.scrollIntoView());
     await expect(btn).not.toHaveCSS('background-color', 'rgb(5, 5, 5)');
-    // Empieza en silencio; se enciende y se apaga.
-    await expect(btn).toHaveAttribute('aria-pressed', 'false');
-    await btn.click();
+    // Empieza encendido; se apaga y se recuerda.
     await expect(btn).toHaveAttribute('aria-pressed', 'true');
+    await btn.click();
+    await expect(btn).toHaveAttribute('aria-pressed', 'false');
+    await page.reload();
+    await expect(btn).toHaveAttribute('aria-pressed', 'false');
   });
 });

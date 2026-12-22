@@ -12,6 +12,8 @@ if (root.classList.contains('motion') && sections.length > 1) {
   gsap.registerPlugin(ScrollToPlugin, CustomEase);
   const ease = CustomEase.create('snap', '.6,0,.2,1');
   const DURATION = 0.9;
+  /** Entre Servicios y Contacto se cierra el muro (three/devices.ts): necesita más tiempo. */
+  const SEAL_DURATION = 1.4;
   /** Margen (px) para dar por alcanzado el borde de una sección. */
   const EDGE = 4;
 
@@ -42,12 +44,14 @@ if (root.classList.contains('motion') && sections.length > 1) {
     const to = Math.round(Math.min(max, Math.max(0, y)));
     tween?.kill();
     if (Math.abs(to - scrollY) < 2) return;
+    const contact = topOf(sections[sections.length - 1]) - EDGE;
+    const seals = root.classList.contains('has-room') && to >= contact !== scrollY >= contact;
     // Mientras dura el salto el ajuste nativo no debe corregir cada paso.
     root.classList.add('is-snapping');
     document.dispatchEvent(new CustomEvent('snap:start', { detail: to }));
     tween = gsap.to(window, {
       scrollTo: { y: to, autoKill: false },
-      duration: DURATION,
+      duration: seals ? SEAL_DURATION : DURATION,
       ease,
       onComplete: () => {
         root.classList.remove('is-snapping');

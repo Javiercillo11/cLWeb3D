@@ -18,7 +18,30 @@ if (document.documentElement.classList.contains('motion')) {
     },
     { rootMargin: '0px 0px -12% 0px' },
   );
-  document.querySelectorAll('[data-reveal]').forEach((el) => io.observe(el));
+  const contact = document.querySelector<HTMLElement>('#contacto');
+  document.querySelectorAll('[data-reveal]').forEach((el) => contact?.contains(el) || io.observe(el));
+
+  // Contacto espera a estar casi encajado: hasta entonces el muro se está cerrando detrás (three/devices.ts).
+  // Entonces una luz recorre el borde del formulario y los campos entran uno tras otro.
+  if (contact) {
+    const enter = new IntersectionObserver(
+      ([e]) => {
+        if (!e.isIntersecting) return;
+        enter.disconnect();
+        const items = contact.querySelectorAll('[data-reveal]');
+        const form = contact.querySelector<HTMLElement>('[data-form]')!;
+        items.forEach((el) => el.classList.add('is-in'));
+        form.classList.add('is-lit');
+        const from = { opacity: 0, y: 20 };
+        const to = { opacity: 1, y: 0, duration: 0.6, ease: 'expo.out', stagger: 0.07, clearProps: 'opacity,transform' };
+        gsap.fromTo([...items].filter((el) => el !== form), from, { ...to });
+        gsap.fromTo(form, { opacity: 0 }, { opacity: 1, duration: 0.3, clearProps: 'opacity' });
+        gsap.fromTo(form.querySelectorAll(':scope > :is(.field, .btn, .form__note)'), from, { ...to, delay: 0.15 });
+      },
+      { rootMargin: '0px 0px -72% 0px' },
+    );
+    enter.observe(contact);
+  }
 
   // Línea de progreso del proceso: se recorre sola al llegar a la pantalla.
   const steps = document.querySelector<HTMLElement>('[data-steps]');

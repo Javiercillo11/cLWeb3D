@@ -108,7 +108,7 @@ const links = [
   .menu-btn[aria-expanded='true'] .menu-btn__b { transform: translateY(-4px) rotate(-45deg); }
 
   /* Mientras el vídeo se aleja, la cabecera flota sobre él */
-  :global(html:is(.bridge, .has-room.on-light)) .header.is-stuck { background: transparent; }
+  :global(html:is(.bridge, .sealing, .has-room.on-light)) .header.is-stuck { background: transparent; }
 
   @media (max-width: 47.99rem) {
     .header { grid-template-columns: 1fr auto; }
@@ -182,7 +182,8 @@ const links = [
   if (services) {
     const root = document.documentElement;
     const check = () => {
-      if (root.classList.contains('bridge')) return;
+      // Y al irse a Contacto, mientras se cierra el muro.
+      if (root.matches('.bridge, .sealing')) return;
       const { top, bottom } = services.getBoundingClientRect();
       const mid = header.offsetHeight / 2;
       root.classList.toggle('nav-dark', top <= mid && bottom > mid);

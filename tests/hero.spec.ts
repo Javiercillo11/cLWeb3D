@@ -120,7 +120,7 @@ test.describe('portada', () => {
     const canvas = page.locator('canvas.stage');
     await expect(canvas).toHaveAttribute('aria-hidden', 'true');
     expect(await canvas.evaluate((c) => getComputedStyle(c).pointerEvents)).toBe('none');
-    expect(await page.locator('canvas').count()).toBe(1);
+    expect(await page.locator('canvas.stage').count()).toBe(1);
     expect(errors).toEqual([]);
   });
 

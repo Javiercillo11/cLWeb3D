@@ -9,6 +9,8 @@ export interface SvcChange {
   index: number;
   kind: Kind;
   screen: string;
+  /** Soporte de mesa que acompaña al móvil, si el servicio lo lleva. */
+  stand?: string;
   dir: 1 | -1;
   reason: 'slide' | 'device' | 'init';
 }
@@ -25,6 +27,14 @@ if (root) {
   const device = root.querySelector<HTMLElement>('[data-device]')!;
   const link = root.querySelector<HTMLAnchorElement>('[data-device-link]')!;
   const shots = [...root.querySelectorAll<HTMLElement>('[data-shot]')];
+
+  // «Ver maqueta» acompaña al ratón; con teclado se queda en el centro.
+  link.addEventListener('pointermove', (e) => {
+    const r = link.getBoundingClientRect();
+    link.style.setProperty('--mx', `${e.clientX - r.left}px`);
+    link.style.setProperty('--my', `${e.clientY - r.top}px`);
+  });
+  link.addEventListener('pointerleave', () => ['--mx', '--my'].forEach((v) => link.style.removeProperty(v)));
 
   let index = 0;
   let wanted: Kind = wantsPhone ? 'ph' : 'pc'; // preferencia del usuario; se mantiene entre servicios que la admiten
@@ -65,10 +75,15 @@ if (root) {
     toggle.setAttribute('aria-checked', String(kind === 'ph'));
     device.dataset.kind = kind;
     device.dataset.screen = screen;
+    const { stand } = slides[index].dataset;
+    device.dataset.stand = stand ?? '';
     // Solo se puede pulsar el dispositivo si el servicio enseña una web real.
-    const { href } = slides[index].dataset;
+    const { href, site } = slides[index].dataset;
     link.hidden = !href;
-    if (href) link.href = href;
+    if (href) {
+      link.href = href;
+      link.setAttribute('aria-label', `Abrir la web de ejemplo ${site} en una pestaña nueva`);
+    }
     shots.forEach((s) => s.classList.toggle('is-active', s.dataset.shot === screen));
 
     if (reason !== 'init') {
@@ -79,7 +94,7 @@ if (root) {
           : `Servicio ${index + 1} de ${slides.length}: ${title}`;
     }
     document.dispatchEvent(
-      new CustomEvent<SvcChange>('svc:change', { detail: { index, kind, screen, dir, reason } }),
+      new CustomEvent<SvcChange>('svc:change', { detail: { index, kind, screen, stand, dir, reason } }),
     );
   }
 

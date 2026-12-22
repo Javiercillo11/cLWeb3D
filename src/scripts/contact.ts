@@ -68,8 +68,17 @@ if (form && done) {
         done.querySelector('[data-done-text]')!.textContent =
           'El envío todavía no está conectado a ningún servicio, así que esta solicitud no ha salido del navegador.';
       }
+      if (document.documentElement.classList.contains('motion')) {
+        submit.style.width = `${submit.offsetWidth}px`; // punto de partida para encogerlo
+        void submit.offsetWidth;
+        submit.classList.add('is-ok');
+        await new Promise((r) => setTimeout(r, 750));
+        done.classList.add('is-lit');
+      }
       form.hidden = true;
       done.hidden = false;
+      submit.classList.remove('is-ok');
+      submit.style.removeProperty('width');
       done.focus();
       status.textContent = '';
     } catch {

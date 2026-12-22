@@ -18,6 +18,7 @@ export async function boot(canvas: HTMLCanvasElement): Promise<void> {
     fallback: () => {
       renderer.stop();
       devices?.release();
+      devices?.seal(0);
       devices?.pauseClips();
       root.classList.remove('gl-on', 'gl-pending', 'has-bridge', 'has-room');
     },
@@ -59,7 +60,6 @@ export async function boot(canvas: HTMLCanvasElement): Promise<void> {
     const { gl } = renderer;
     if (devices?.visible) {
       room.update(dt, time, devices);
-      canvas.style.transform = devices.offset ? `translateY(${-devices.offset}px)` : '';
       // Primero la sala; el dispositivo va siempre por delante.
       gl.render(room.scene, stage.camera);
       gl.autoClear = false;

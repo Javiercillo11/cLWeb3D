@@ -1,29 +1,16 @@
-// Graba la maqueta de la hamburguesería (cLoakStudiosApp/MaquetaHamburgueseria) para las pantallas 3D:
+// Graba las maquetas (cLoakStudiosApp/MaquetaHamburgueseria y MaquietaGym) para las pantallas 3D:
 // un bucle corto y mudo por dispositivo, más su primer fotograma como imagen fija.
-// Uso: node tools/site-video.mjs [url]. Necesita ffmpeg.
+// Uso: node tools/site-video.mjs <burger|gym> [url]. Necesita ffmpeg.
 import { chromium } from '@playwright/test';
-import { execFile } from 'node:child_process';
-import { mkdir, mkdtemp, rm, stat } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { promisify } from 'node:util';
-import sharp from 'sharp';
+import { encode, FPS, frameFile, SHOTS } from './clip.mjs';
 
-const url = process.argv[2] ?? 'https://cloakstudiosapp.github.io/MaquetaHamburgueseria/';
-const ASSETS = path.resolve(import.meta.dirname, '../public/assets');
-const FPS = 25;
-const FADE = 12; // fotogramas fundidos entre el final y el principio
-const BG = '#110e09';
-// `bar`: franja superior (px del vídeo) que en el móvil ocupa la barra de estado.
-const SHOTS = [
-  { name: 'burger-pc', w: 1280, h: 720, bar: 0, view: { width: 1280, height: 720 }, dpr: 1, crf: 27 },
-  { name: 'burger-ph', w: 540, h: 1176, bar: 56, view: { width: 390, height: 809 }, dpr: 540 / 390, crf: 27 },
-];
-const run = promisify(execFile);
 const ease = (t) => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2);
 
-/** Guion: [segundos, intro, scroll] por tramos; entre dos puntos se interpola con suavizado. */
-async function script(page) {
+/** Guion de cada maqueta: [segundos, intro, scroll] por tramos; entre dos puntos se interpola con suavizado. */
+async function burgerScript(page) {
   const m = await page.evaluate(() => {
     const top = (el) => el.getBoundingClientRect().top + scrollY;
     const flat = document.documentElement.classList.contains('flat');
@@ -42,6 +29,66 @@ async function script(page) {
   return keys;
 }
 
+async function gymScript(page) {
+  const m = await page.evaluate(() => {
+    const track = document.querySelector('#track');
+    const top = (id) => {
+      const el = document.getElementById(id);
+      return el.getBoundingClientRect().top + scrollY - parseFloat(getComputedStyle(el).scrollMarginTop);
+    };
+    return { reel: track.offsetHeight - innerHeight, sections: ['entrenamiento', 'zonas', 'tarifas'].map(top) };
+  });
+  const keys = [[0, 0, 0]];
+  let t = 0;
+  const stop = (move, hold, y) => keys.push([(t += move), 0, y], [(t += hold), 0, y]);
+  stop(0.01, 1, 0);
+  // Las escenas del recorrido, en segundos de sus 9,8, con su duración (js/escenas.js de la maqueta).
+  for (const [move, hold, s] of [[3.4, 1.2, 5.1], [1.7, 1.2, 7.2], [1.5, 0.8, 8.65], [1, 0.8, 9.8]]) stop(move, hold, (m.reel * s) / 9.8);
+  for (const y of m.sections) stop(1.1, 0.9, y);
+  return keys;
+}
+
+const SITES = {
+  burger: {
+    url: 'https://cloakstudiosapp.github.io/MaquetaHamburgueseria/',
+    bg: '#110e09',
+    script: burgerScript,
+    async ready(page) {
+      // Todos los clips de la maqueta decodificados y la pantalla de carga fuera.
+      await page.waitForFunction(() => window.__state?.().done.every(Boolean) && window.__state().introDone && !document.querySelector('#carga'), null, { timeout: 180_000 });
+      const s = await page.evaluate(() => window.__state());
+      if (!s.A || !s.B || !s.C) throw new Error('La maqueta no ha podido decodificar sus vídeos');
+    },
+    async frame(r) {
+      window.__REC = r;
+      scrollTo({ top: r.scroll, behavior: 'instant' });
+      const raf = () => new Promise((f) => requestAnimationFrame(f));
+      await raf();
+      await raf();
+      for (let n = 0; n < 60 && !window.__exact(); n++) await raf();
+    },
+  },
+  gym: {
+    url: 'https://cloakstudiosapp.github.io/MaquietaGym/',
+    bg: '#150b04',
+    script: gymScript,
+    // Sin el ajuste a la escena más cercana, que movería el scroll entre dos fotogramas.
+    init: () => addEventListener('scrollend', (e) => e.stopImmediatePropagation(), true),
+    ready: (page) => page.waitForSelector('#film.completo', { state: 'attached', timeout: 180_000 }),
+    async frame(r) {
+      scrollTo({ top: r.scroll, behavior: 'instant' });
+      const raf = () => new Promise((f) => requestAnimationFrame(f));
+      await raf();
+      dispatchEvent(new Event('salto')); // el recorrido salta al punto exacto, sin inercia
+      for (let n = 0; n < 5; n++) await raf(); // y decodifica sus fotogramas
+    },
+  },
+};
+const id = process.argv[2];
+const site = SITES[id];
+if (!site) throw new Error(`Indica qué maqueta grabar: ${Object.keys(SITES).join(' o ')}`);
+const url = process.argv[3] ?? site.url;
+
 function at(keys, t) {
   const i = Math.max(1, keys.findIndex((k) => k[0] >= t));
   const [a, b] = [keys[i - 1], keys[i]];
@@ -53,39 +100,22 @@ function at(keys, t) {
 const tmp = await mkdtemp(path.join(tmpdir(), 'site-'));
 const browser = await chromium.launch();
 try {
-  await Promise.all(SHOTS.map(async ({ name, w, h, bar, view, dpr, crf }) => {
+  await Promise.all(SHOTS.map(async (shot) => {
+    const { kind, view, dpr } = shot;
+    const name = `${id}-${kind}`;
     const dir = path.join(tmp, name);
     await mkdir(dir);
     const page = await browser.newPage({ viewport: view, deviceScaleFactor: dpr });
+    if (site.init) await page.addInitScript(site.init);
     await page.goto(url);
-    // Todos los clips de la maqueta decodificados y la pantalla de carga fuera.
-    await page.waitForFunction(() => window.__state?.().done.every(Boolean) && window.__state().introDone && !document.querySelector('#carga'), null, { timeout: 180_000 });
-    const s = await page.evaluate(() => window.__state());
-    if (!s.A || !s.B || !s.C) throw new Error('La maqueta no ha podido decodificar sus vídeos');
-    const keys = await script(page);
+    await site.ready(page);
+    const keys = await site.script(page);
     const frames = Math.floor(keys.at(-1)[0] * FPS);
     for (let i = 0; i < frames; i++) {
-      await page.evaluate(async (r) => {
-        window.__REC = r;
-        scrollTo({ top: r.scroll, behavior: 'instant' });
-        const raf = () => new Promise((f) => requestAnimationFrame(f));
-        await raf();
-        await raf();
-        for (let n = 0; n < 60 && !window.__exact(); n++) await raf();
-      }, at(keys, i / FPS));
-      await page.screenshot({ path: `${dir}/${String(i).padStart(4, '0')}.jpg`, type: 'jpeg', quality: 95 });
+      await page.evaluate(site.frame, at(keys, i / FPS));
+      await page.screenshot({ path: frameFile(dir, i), type: 'jpeg', quality: 95 });
     }
-    const fit = `scale=${w}:${h - bar},pad=${w}:${h}:0:${bar}:color=${BG},setsar=1,format=yuv420p`;
-    const mp4 = `${ASSETS}/video/${name}.mp4`;
-    await run('ffmpeg', ['-v', 'error', '-y', '-framerate', String(FPS), '-i', `${dir}/%04d.jpg`, '-filter_complex',
-      `[0]${fit},split[a][b];[a]trim=start_frame=${FADE},setpts=PTS-STARTPTS[m];[b]trim=end_frame=${FADE},setpts=PTS-STARTPTS[s];[m][s]xfade=duration=${FADE / FPS}:offset=${(frames - 2 * FADE) / FPS}`,
-      '-an', '-c:v', 'libx264', '-preset', 'veryslow', '-crf', String(crf), '-movflags', '+faststart', mp4]);
-    // La imagen fija sale del propio vídeo: el relevo entre ambos no se nota.
-    await run('ffmpeg', ['-v', 'error', '-y', '-i', mp4, '-frames:v', '1', `${dir}/still.png`]);
-    const webp = `${ASSETS}/screens/${name}.webp`;
-    await sharp(`${dir}/still.png`).webp({ quality: 80 }).toFile(webp);
-    const kb = async (f) => `${((await stat(f)).size / 1024).toFixed(0)} KB`;
-    console.log(name, `${w}×${h}`, `${frames} fotogramas`, await kb(mp4), await kb(webp));
+    await encode({ ...shot, name, dir, frames, bg: site.bg });
   }));
 } finally {
   await browser.close();
