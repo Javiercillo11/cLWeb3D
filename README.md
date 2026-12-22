@@ -10,20 +10,25 @@ Landing de una sola página: Astro (estático) + Three.js + GSAP. El contenido v
 - `npm run check` — tipos y diagnósticos de Astro.
 - `npm run assets` — optimiza los GLB de `blender/out/web` hacia `public/assets/3d` (meshopt).
 - `node tools/screens.mjs` — regenera las pantallas de ejemplo desde `tools/screens/index.html`.
-- `node tools/poster.mjs` — regenera la imagen de respaldo de la C y `og.jpg` (necesita `npm run preview -- --port 4330`).
+- `node tools/import-devices.mjs <portátil.glb> <móvil.glb>` — adapta los modelos de Sketchfab del portátil y el móvil (bisagra, pantallas y acabados).
+- `node tools/hero-video.mjs <original>` — prepara el vídeo de la portada: encuadre, fundido con el fondo y bucle de ida y vuelta (necesita ffmpeg).
+- `node tools/site-video.mjs [url]` — graba la maqueta de la hamburguesería para las pantallas de «Páginas web»: vídeo en bucle y captura fija, en PC y móvil (necesita ffmpeg).
+- `node tools/poster.mjs` — regenera `og.jpg` (necesita `npm run preview -- --port 4330`).
 - `node tools/vitals.mjs` — LCP, CLS y peso en móvil simulado.
 
 ## Estructura
 
-- `src/pages/index.astro` y `src/components/` — las cinco secciones.
+- `src/pages/index.astro` y `src/components/` — las tres secciones (`Process.astro` y `About.astro` ya no se usan).
 - `src/styles/` — tokens de marca y estilos base.
-- `src/scripts/` — arranque e intro (`app.ts`), carrusel, formulario y revelados.
-- `src/three/` — isla 3D: `renderer` (único canvas y bucle), `stage` (escena, luces, entorno, halos), `models` (carga GLB), `materials`, `symbol` (la C), `devices` (portátil y móvil), `director` (coreografía GSAP), `quality` (calidad adaptativa), `anchors` (huecos DOM → escena).
+- `src/scripts/` — arranque (`app.ts`), vídeo de la portada (`hero.ts`), salto por pantallas (`snap.ts`), servicios (`carousel.ts`), hilo musical (`sound.ts`), formulario y revelados.
+- `src/three/` — isla 3D: `renderer` (único canvas y bucle), `stage` (escena, luces, entorno, halos), `models` (carga GLB), `devices` (portátil y móvil, y el paso de la portada a su pantalla), `quality` (calidad adaptativa); `materials` y `sketches` solo los usa `/bocetos/`.
 - `blender/cloak_web.blend` — fuente de los modelos (escena `cLoak_Web`).
 
-## Cómo se coloca el 3D
+## De la portada a Servicios
 
-Cada protagonista se encuadra en un hueco del HTML: `[data-c]` para la C (con `data-c-fit`, `data-c-dim`, `data-c-halo`, `data-c-ry`, `data-c-rx`) y `[data-device]` para los dispositivos. Para mover o redimensionar un modelo basta con cambiar el CSS de su hueco.
+El fondo de Servicios es `room.ts`: lee la forma del rayo de `--light-shape` (`base.css`), le da grosor y dibuja detrás la sala iluminada. Sin 3D queda esa misma forma en plano (`.svc__light`). El lienzo va siempre por debajo del contenido.
+
+Al hacer scroll, `devices.ts` dibuja el vídeo en la pantalla del portátil (o del móvil 3D si la ventana es vertical, ver `scripts/portrait.ts`), encajado al píxel con el de la portada, y lo lleva hasta su hueco `[data-device]` siguiendo el guion `PHASE` (alejarse, cerrarse, entrar el blanco, colocarse, abrirse). El paso tiene su propia duración (`BRIDGE`) y persigue al scroll. Por eso los vídeos tienen la proporción de esas pantallas (16:9 y 540:1177) y llevan el fundido con el fondo ya aplicado: si se cambian, hay que pasarlos por `tools/hero-video.mjs`. El lado blanco de Servicios entra durante el paso con `.light` (`base.css`, movido por `devices.ts`) por debajo del 3D, y después `.svc__light`, con la misma forma (`--light-shape`). Sin WebGL o con movimiento reducido las secciones pasan con scroll normal.
 
 ## Pendiente de configurar
 

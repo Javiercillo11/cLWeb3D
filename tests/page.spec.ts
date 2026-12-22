@@ -7,7 +7,7 @@ test.describe('página completa', () => {
       const errors = trackErrors(page);
       await page.setViewportSize({ width: w, height: heightFor(w) });
       await page.goto('./');
-      for (const id of ['servicios', 'proceso', 'sobre', 'contacto']) {
+      for (const id of ['servicios', 'contacto']) {
         await page.locator(`#${id}`).scrollIntoViewIfNeeded();
         await expect(page.locator(`#${id} h2`)).toBeVisible();
         await expectNoOverflow(page);
@@ -27,7 +27,7 @@ test.describe('página completa', () => {
   test('estructura semántica: un h1, un h2 por sección y metadatos', async ({ page }) => {
     await page.goto('./');
     await expect(page.locator('h1')).toHaveCount(1);
-    await expect(page.locator('main > section')).toHaveCount(5);
+    await expect(page.locator('main > section')).toHaveCount(3);
     for (const s of await page.locator('main > section').all()) await expect(s.locator('h2, h1')).toHaveCount(1);
     await expect(page.locator('meta[name="description"]')).toHaveAttribute('content', /.{80,}/);
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', /cLWeb3D\/$/);
@@ -39,33 +39,44 @@ test.describe('página completa', () => {
   test('navegación: los enlaces de cabecera llevan a su sección y marcan la activa', async ({ page }) => {
     await page.goto('./');
     const nav = page.getByRole('navigation', { name: 'Secciones' });
-    for (const [name, id] of [['Servicios', 'servicios'], ['Proceso', 'proceso'], ['Sobre cLoak', 'sobre']] as const) {
-      await nav.getByRole('link', { name, exact: true }).click();
-      await expect(page.locator(`#${id}`)).toBeInViewport();
-      await expect(nav.getByRole('link', { name, exact: true })).toHaveAttribute('aria-current', 'true', { timeout: 15_000 });
-    }
-    await page.getByRole('link', { name: 'Hablemos' }).click();
+    await expect(nav.getByRole('link')).toHaveCount(3);
+    const link = nav.getByRole('link', { name: 'Servicios', exact: true });
+    await link.click();
+    await expect(page.locator('#servicios')).toBeInViewport();
+    await expect(link).toHaveAttribute('aria-current', 'true', { timeout: 15_000 });
+    await nav.getByRole('link', { name: 'Contacto' }).click();
     await expect(page.locator('#contacto')).toBeInViewport();
+    await expect(page.locator('html')).not.toHaveClass(/is-(snapping|bridging)/, { timeout: 20_000 });
+    await nav.getByRole('link', { name: 'Inicio' }).click();
+    await expect(page.locator('#portada')).toBeInViewport({ ratio: 0.9, timeout: 20_000 });
   });
 
   test('salto por pantallas: un gesto de rueda o una tecla lleva a la sección siguiente', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('./');
-    await expect(page.locator('html')).toHaveClass(/intro-done/, { timeout: 10_000 });
+    await expect(page.locator('html')).toHaveClass(/has-bridge/, { timeout: 20_000 });
     const top = (id: string) => page.evaluate((id) => Math.round(document.getElementById(id)!.getBoundingClientRect().top), id);
     // Con WebGL por software los fotogramas son lentos y la animación se alarga: se espera a que termine.
     const arrives = async (id: string) => {
       await expect.poll(() => top(id), { timeout: 20_000 }).toBe(0);
-      await expect(page.locator('html')).not.toHaveClass(/is-snapping/, { timeout: 20_000 });
+      await expect(page.locator('html')).not.toHaveClass(/is-(snapping|bridging)/, { timeout: 20_000 });
       await page.waitForTimeout(400);
     };
     await page.mouse.move(700, 450);
     await page.mouse.wheel(0, 120);
     await arrives('servicios');
+    // Dentro de Servicios, cada paso es un servicio; tras el último llega Contacto.
+    const title = page.locator('.slide.is-active h3');
+    for (const name of ['Gestión de pedidos', 'Carta digital con QR', 'QR para reseñas']) {
+      await page.keyboard.press('PageDown');
+      await expect(title).toHaveText(name);
+      await expect(page.locator('html')).not.toHaveClass(/is-(snapping|bridging)/, { timeout: 20_000 });
+    }
     await page.keyboard.press('PageDown');
-    await arrives('proceso');
+    await arrives('contacto');
     await page.mouse.wheel(0, -120);
-    await arrives('servicios');
+    await expect(title).toBeInViewport({ timeout: 20_000 });
+    await expect(title).toHaveText('QR para reseñas');
     // Cada sección ocupa al menos una pantalla.
     const heights = await page.evaluate(() => [...document.querySelectorAll('main > section')].map((s) => s.getBoundingClientRect().height));
     for (const h of heights) expect(h).toBeGreaterThanOrEqual(900);
@@ -81,32 +92,11 @@ test.describe('página completa', () => {
     expect(await page.evaluate(() => scrollY)).toBe(120);
   });
 
-  test('la bombilla está en todas las pantallas y se apaga y enciende al pulsarla', async ({ page }) => {
-    const errors = trackErrors(page);
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto('./#proceso');
-    await expect(page.locator('html')).toHaveClass(/gl-on/, { timeout: 20_000 });
-    const lamp = page.getByRole('button', { name: 'Luz de la página' });
-    await expect(lamp).toBeVisible();
-    await expect(lamp).toHaveAttribute('aria-pressed', 'true');
-    const box = (await lamp.boundingBox())!;
-    expect(Math.abs(box.x + box.width / 2 - 720)).toBeLessThan(2);
-    expect(box.y).toBe(0);
-    await lamp.click();
-    await expect(lamp).toHaveAttribute('aria-pressed', 'false');
-    await expect(page.locator('html')).toHaveClass(/lamp-off/);
-    // El contenido queda en penumbra, pero legible.
-    await expect.poll(() => page.locator('.page').evaluate((el) => getComputedStyle(el).opacity)).toBe('0.32');
-    await lamp.click();
-    await expect(page.locator('html')).not.toHaveClass(/lamp-off/);
-    expect(errors).toEqual([]);
-  });
-
   test('menú móvil: abre, cierra con Escape y navega', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 800 });
-    await page.goto('./');
+    await page.goto('./#servicios');
     const btn = page.getByRole('button', { name: 'Menú' });
-    const link = page.getByRole('navigation', { name: 'Secciones' }).getByRole('link', { name: 'Proceso' });
+    const link = page.getByRole('navigation', { name: 'Secciones' }).getByRole('link', { name: 'Servicios' });
     await expect(link).toBeHidden();
     await btn.click();
     await expect(btn).toHaveAttribute('aria-expanded', 'true');
@@ -116,7 +106,7 @@ test.describe('página completa', () => {
     await expect(btn).toBeFocused();
     await btn.click();
     await link.click();
-    await expect(page.locator('#proceso')).toBeInViewport();
+    await expect(page.locator('#servicios')).toBeInViewport();
     await expect(btn).toHaveAttribute('aria-expanded', 'false');
   });
 
@@ -125,7 +115,7 @@ test.describe('página completa', () => {
     await page.keyboard.press('Tab');
     await expect(page.getByRole('link', { name: 'Saltar al contenido' })).toBeFocused();
     const seen: string[] = [];
-    for (let i = 0; i < 7; i++) {
+    for (let i = 0; i < 8; i++) {
       await page.keyboard.press('Tab');
       const info = await page.evaluate(() => {
         const el = document.activeElement as HTMLElement;
@@ -135,7 +125,7 @@ test.describe('página completa', () => {
       expect(info.outline, `foco visible en «${info.name}»`).toBe(true);
       seen.push(info.name);
     }
-    expect(seen.slice(0, 6)).toEqual(['cLoak Studios, ir al inicio', 'Servicios', 'Proceso', 'Sobre cLoak', 'Hablemos', 'Explorar servicios']);
+    expect(seen).toEqual(['cLoak Studios, ir al inicio', 'Inicio', 'Servicios', 'Contacto', 'Sonido ambiente', 'Pide tu proyecto', 'Ver servicios', 'Scroll para descubrir']);
   });
 
   test('móvil de gama media: carga lenta y CPU limitada mantienen LCP y CLS en objetivo', async ({ browser }) => {
@@ -167,8 +157,7 @@ test.describe('página completa', () => {
     }
     await expect(page.locator('#contacto h2')).toBeVisible();
     const v = await page.evaluate(() => (window as unknown as { __v: { lcp: number; cls: number } }).__v);
-    // La animación de carga retiene el contenido a propósito (logo solo durante 2-3 s; tope en 4,5 s).
-    expect(v.lcp).toBeLessThan(5000);
+    expect(v.lcp).toBeLessThan(4000);
     expect(v.cls).toBeLessThan(0.1);
     expect(errors).toEqual([]);
     await ctx.close();

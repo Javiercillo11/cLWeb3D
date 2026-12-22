@@ -2,7 +2,7 @@
 import { chromium } from '@playwright/test';
 const url = process.env.URL ?? 'http://localhost:4330/cLWeb3D/';
 const out = '.impeccable/review';
-const sections = process.argv.slice(2).length ? process.argv.slice(2) : ['portada', 'servicios', 'proceso', 'sobre', 'contacto'];
+const sections = process.argv.slice(2).length ? process.argv.slice(2) : ['portada', 'servicios', 'contacto'];
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 for (const [name, w, h] of [['desktop', 1440, 900], ['mobile', 390, 844]]) {
   const page = await browser.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: 1 });

@@ -1,7 +1,6 @@
 ---
 // Página de trabajo: cinco bocetos de animación de intro para elegir. No forma parte de la web pública.
-import '@fontsource-variable/plus-jakarta-sans/wght.css';
-import '@fontsource-variable/inter/wght.css';
+import '@fontsource-variable/archivo/wdth.css';
 import '../styles/tokens.css';
 import { SKETCHES } from '../three/sketches';
 ---
@@ -94,16 +93,16 @@ import { SKETCHES } from '../three/sketches';
         color: var(--text-2); font: 600 0.9375rem / 1 var(--font-text); cursor: pointer;
         transition: background-color var(--t-micro) var(--ease), color var(--t-micro) var(--ease), border-color var(--t-micro) var(--ease);
       }
-      button:hover { color: var(--text); border-color: var(--violet-soft); }
-      button[aria-pressed='true'] { background: rgb(139 92 246 / 0.24); border-color: var(--violet); color: var(--text); }
+      button:hover { color: var(--text); border-color: var(--text); }
+      button[aria-pressed='true'] { background: var(--fill-strong); border-color: var(--text); color: var(--text); }
       button:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
-      .num { font: 500 0.75rem / 1 var(--font-mono); color: var(--violet-soft); }
+      .num { font: 500 0.75rem / 1 var(--font-mono); color: var(--text); }
       .again { margin-left: auto; }
 
       .notes { margin: 1.25rem 0 0; }
       .note { display: grid; gap: 1rem 2.5rem; }
       .note[hidden] { display: none; }
-      dt { font: 600 0.8125rem / 1.2 var(--font-text); color: var(--violet-soft); }
+      dt { font: 600 0.8125rem / 1.2 var(--font-text); color: var(--text); }
       dd { margin: 0.25rem 0 0; color: var(--text-2); max-width: 52ch; }
       @media (min-width: 48rem) { .note { grid-template-columns: 1fr 1fr; } }
     </style>

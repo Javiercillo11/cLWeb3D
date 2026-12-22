@@ -17,7 +17,7 @@ const steps = [
       <span class="steps__line" aria-hidden="true"><span class="steps__fill"></span></span>
       <ol class="steps__list">
       {steps.map((s, i) => (
-        <li class="step" data-reveal data-gesture style={`--at:${(i / 4 + 0.01).toFixed(2)}`}>
+        <li class="step" data-reveal style={`--at:${(i / 4 + 0.01).toFixed(2)}`}>
           <span class="step__node" aria-hidden="true"></span>
           <span class="step__num mono">{String(i + 1).padStart(2, '0')}</span>
           <h3 class="step__title">{s.title}</h3>
@@ -41,22 +41,22 @@ const steps = [
     position: absolute; left: 0.28rem; top: 0.5rem; bottom: 0.5rem; width: 2px; background: var(--line);
   }
   .steps__fill {
-    position: absolute; inset: 0; background: linear-gradient(var(--violet), var(--magenta));
+    position: absolute; inset: 0; background: var(--text);
     transform: scaleY(var(--p)); transform-origin: top;
   }
   .step { position: relative; }
   .step__node {
     position: absolute; left: -2.25rem; top: 0.3125rem; width: 0.6875rem; height: 0.6875rem;
-    border-radius: 50%; background: var(--space); border: 1px solid var(--violet-soft);
+    border-radius: 50%; background: var(--space); border: 1px solid var(--text);
     box-shadow: 0 0 0 4px var(--space);
   }
   /* Paso alcanzado: el nodo se enciende cuando la línea de progreso llega a él */
   .step__node::after {
     content: ''; position: absolute; inset: -1px; border-radius: 50%;
-    background: var(--violet); box-shadow: 0 4px 18px 2px rgb(139 92 246 / 0.65);
+    background: var(--text); box-shadow: 0 4px 18px 2px rgb(255 255 255 / 0.3);
     opacity: clamp(0, calc((var(--p) - var(--at)) * 25), 1);
   }
-  .step__num { color: var(--violet-soft); }
+  .step__num { color: var(--text); }
   .step__title { margin-top: 0.75rem; font: 700 var(--fs-h3) / 1.2 var(--font-display); letter-spacing: -0.015em; }
   .step__text { margin-top: 0.625rem; max-width: 34ch; color: var(--text-2); }
 
@@ -64,7 +64,7 @@ const steps = [
     .steps { padding: 2.75rem 0 0; }
     .steps__list { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2rem; }
     .steps__line { left: 0; right: 0; top: 0.3125rem; bottom: auto; width: auto; height: 2px; }
-    .steps__fill { background: linear-gradient(90deg, var(--violet), var(--magenta)); transform: scaleX(var(--p)); transform-origin: left; }
+    .steps__fill { background: var(--text); transform: scaleX(var(--p)); transform-origin: left; }
     .step__node { left: 0; top: -2.75rem; }
   }
 </style>

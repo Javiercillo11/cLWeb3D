@@ -1,92 +1,128 @@
-import { expect, test } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
 import { expectNoOverflow, trackErrors } from './helpers';
+
+const NAMES = ['Páginas web', 'Gestión de pedidos', 'Carta digital con QR', 'QR para reseñas'];
+/** Lleva el scroll a la parada de un servicio, como haría la rueda. */
+const pick = async (page: Page, name: string) => {
+  await page.evaluate((i) => document.querySelectorAll('.svc__stop')[i].scrollIntoView({ behavior: 'instant' }), NAMES.indexOf(name));
+  await expect(page.locator('.slide.is-active h3')).toHaveText(name);
+};
+const settled = (page: Page) => expect(page.locator('html')).not.toHaveClass(/is-(snapping|bridging)/, { timeout: 20_000 });
 
 test.describe('servicios', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('./#servicios');
   });
 
-  test('las flechas cambian de servicio y lo anuncian', async ({ page }) => {
+  test('un gesto de scroll pasa de servicio en servicio, lo anuncia y al final sale a Contacto', async ({ page }) => {
     const errors = trackErrors(page);
     const carousel = page.getByRole('group', { name: 'Servicios' });
-    const live = carousel.locator('[data-live]');
-    await expect(carousel.getByRole('heading', { name: 'Páginas web' })).toBeVisible();
-
-    await carousel.getByRole('button', { name: 'Servicio siguiente' }).click();
-    await expect(carousel.getByRole('heading', { name: 'Gestión de pedidos' })).toBeVisible();
-    // Margen amplio: con WebGL por software el cambio de dispositivo ocupa el hilo principal.
-    await expect(carousel.getByRole('heading', { name: 'Páginas web' })).toBeHidden({ timeout: 15_000 });
-    await expect(live).toHaveText('Servicio 2 de 4: Gestión de pedidos');
-
-    await carousel.getByRole('button', { name: 'Servicio siguiente' }).click();
-    await carousel.getByRole('button', { name: 'Servicio siguiente' }).click();
-    await expect(carousel.getByRole('heading', { name: 'QR para reseñas' })).toBeVisible();
-    // Vuelta circular.
-    await carousel.getByRole('button', { name: 'Servicio siguiente' }).click();
-    await expect(carousel.getByRole('heading', { name: 'Páginas web' })).toBeVisible();
-    await carousel.getByRole('button', { name: 'Servicio anterior' }).click();
-    await expect(carousel.getByRole('heading', { name: 'QR para reseñas' })).toBeVisible();
+    const title = carousel.locator('.slide.is-active h3');
+    await expect(carousel.getByRole('list')).toHaveCount(0);
+    await expect(title).toHaveText(NAMES[0]);
+    await page.mouse.move(300, 300);
+    const step = async (dir: 1 | -1) => {
+      await page.waitForTimeout(500); // gesto nuevo, ya sin el bloqueo del anterior
+      await page.mouse.wheel(0, 120 * dir);
+      await page.waitForTimeout(100);
+      await settled(page);
+    };
+    for (const [i, name] of NAMES.entries()) {
+      if (i === 0) continue;
+      await step(1);
+      await expect(title).toHaveText(name);
+      await expect(carousel.locator('[data-live]')).toHaveText(`Servicio ${i + 1} de 4: ${name}`);
+    }
+    await step(-1);
+    await expect(title).toHaveText(NAMES[2]);
+    await step(1);
+    await step(1);
+    await expect(page.locator('#contacto')).toBeInViewport({ ratio: 0.5 });
     expect(errors).toEqual([]);
   });
 
-  test('el selector PC/móvil solo aparece cuando hay ambas vistas', async ({ page }) => {
+  test('el interruptor PC/móvil solo aparece cuando hay ambas vistas', async ({ page }) => {
     const carousel = page.getByRole('group', { name: 'Servicios' });
     const device = carousel.locator('[data-device]');
-    const pc = carousel.getByRole('button', { name: 'Ver PC' });
-    const ph = carousel.getByRole('button', { name: 'Ver móvil' });
-    await expect(pc).toHaveAttribute('aria-pressed', 'true');
-    await expect(device).toHaveAttribute('data-screen', 'web-pc');
+    const toggle = carousel.getByRole('switch', { name: 'Ver en móvil' });
+    await expect(toggle).toHaveAttribute('aria-checked', 'false');
+    await expect(device).toHaveAttribute('data-screen', 'burger-pc');
 
-    await ph.click();
-    await expect(ph).toHaveAttribute('aria-pressed', 'true');
-    await expect(device).toHaveAttribute('data-screen', 'web-ph');
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-checked', 'true');
+    await expect(device).toHaveAttribute('data-screen', 'burger-ph');
     await expect(carousel.locator('[data-live]')).toHaveText('Vista de móvil');
 
     // La preferencia se conserva al cambiar de servicio.
-    await carousel.getByRole('button', { name: 'Servicio siguiente' }).click();
+    await pick(page, 'Gestión de pedidos');
     await expect(device).toHaveAttribute('data-screen', 'ped-ph');
-    await pc.click();
+    await toggle.click();
     await expect(device).toHaveAttribute('data-screen', 'ped-pc');
 
     // Carta y reseñas solo tienen vista de móvil.
-    await carousel.getByRole('button', { name: 'Servicio siguiente' }).click();
-    await expect(pc).toBeHidden();
+    await pick(page, 'Carta digital con QR');
+    await expect(toggle).toBeHidden();
     await expect(device).toHaveAttribute('data-screen', 'carta');
   });
 
-  test('se maneja con teclado', async ({ page }) => {
-    const carousel = page.getByRole('group', { name: 'Servicios' });
-    await carousel.getByRole('button', { name: 'Servicio siguiente' }).focus();
-    await page.keyboard.press('ArrowRight');
-    await expect(carousel.getByRole('heading', { name: 'Gestión de pedidos' })).toBeVisible();
-    await page.keyboard.press('ArrowLeft');
-    await expect(carousel.getByRole('heading', { name: 'Páginas web' })).toBeVisible();
+  test('al cambiar de servicio se invierten el texto y el dispositivo', async ({ page }) => {
+    await page.setViewportSize({ width: 1360, height: 745 });
+    await page.goto('about:blank');
+    await page.goto('./#servicios');
+    const title = page.locator('.slide.is-active h3');
+    const x = async (l = title) => { const b = (await l.boundingBox())!; return b.x + b.width / 2; };
+    const device = page.locator('[data-device]');
+    expect(await x()).toBeLessThan(await x(device));
+    await expect(title).toHaveCSS('color', 'rgb(250, 250, 250)');
+    await pick(page, 'Gestión de pedidos');
+    await expect(title).toHaveText('Gestión de pedidos');
+    await expect(title).toHaveCSS('color', 'rgb(5, 5, 5)');
+    expect(await x()).toBeGreaterThan(await x(device));
+    await pick(page, 'Carta digital con QR');
+    await expect(title).toHaveCSS('color', 'rgb(250, 250, 250)');
+    expect(await x()).toBeLessThan(await x(device));
   });
 
-  test('solo quedan el dispositivo, las flechas y el selector PC/móvil centrado', async ({ page }) => {
+  test('se maneja con teclado', async ({ page }) => {
+    const title = page.locator('.slide.is-active h3');
+    await page.keyboard.press('ArrowDown');
+    await expect(title).toHaveText(NAMES[1]);
+    await settled(page);
+    await page.keyboard.press('ArrowUp');
+    await expect(title).toHaveText(NAMES[0]);
+  });
+
+  test('solo quedan el texto, el dispositivo y el interruptor PC/móvil, encima del dispositivo', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('./#servicios');
     const svc = page.locator('#servicios');
     await expect(svc.getByText('Proyecto de ejemplo')).toHaveCount(0);
-    await expect(svc.getByRole('link')).toHaveCount(0);
+    // Los únicos enlaces: el propio dispositivo y pedir presupuesto.
+    await expect(svc.getByRole('link')).toHaveCount(2);
     await expect(svc.locator('[data-count], [data-dot]')).toHaveCount(0);
     const toggle = (await svc.locator('[data-toggle]').boundingBox())!;
-    expect(Math.abs(toggle.x + toggle.width / 2 - 720)).toBeLessThan(2);
+    const link = (await svc.locator('[data-device-link]').boundingBox())!;
+    // Centrado sobre el dispositivo y sin que este lo tape.
+    expect(Math.abs(toggle.x + toggle.width / 2 - link.x - link.width / 2)).toBeLessThan(40);
+    expect(toggle.y + toggle.height).toBeLessThanOrEqual(link.y);
   });
 
-  test('el dispositivo es el protagonista: grande, centrado y con textos cortos', async ({ page }) => {
+  test('el dispositivo es el protagonista: grande, a la derecha del texto y con textos cortos', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('./#servicios');
     const device = (await page.locator('[data-device]').boundingBox())!;
-    // Ocupa el centro de la pantalla y al menos el 45 % de su alto.
-    expect(Math.abs(device.x + device.width / 2 - 720)).toBeLessThan(2);
+    // Va en la mitad derecha, más abajo que el título, y ocupa al menos el 45 % del alto.
+    const title = (await page.locator('.slide.is-active h3').boundingBox())!;
+    expect(device.x).toBeGreaterThan(title.x + 300);
+    expect(device.x + device.width / 2).toBeGreaterThan(900);
+    expect(device.y + device.height / 2).toBeGreaterThan(title.y + title.height / 2);
     expect(device.height).toBeGreaterThan(900 * 0.45);
     for (const slide of await page.locator('[data-slide]').all()) {
       expect((await slide.locator('h3').innerText()).length).toBeLessThanOrEqual(22);
       expect((await slide.locator('.slide__text').innerText()).length).toBeLessThanOrEqual(70);
     }
-    // Toda la sección cabe en una pantalla.
-    const section = (await page.locator('#servicios').boundingBox())!;
+    // El contenido fijo cabe en una pantalla.
+    const section = (await page.locator('[data-svc-pin]').boundingBox())!;
     expect(section.height).toBeLessThanOrEqual(901);
   });
 
@@ -115,26 +151,81 @@ test.describe('servicios', () => {
     expect(errors).toEqual([]);
   });
 
+  test('la maqueta se reproduce en la pantalla; pulsar abre la web y girar no', async ({ page, context }) => {
+    const SITE = 'https://cloakstudiosapp.github.io/MaquetaHamburgueseria/';
+    await context.route(`${SITE}**`, (r) => r.fulfill({ contentType: 'text/html', body: 'maqueta' }));
+    const clip = page.waitForRequest(/burger-pc\.mp4/, { timeout: 30_000 });
+    await page.goto('about:blank');
+    await page.goto('./#servicios');
+    await clip;
+    const device = page.locator('[data-device]');
+    await expect(device).toHaveClass(/is-live/, { timeout: 20_000 });
+    const link = device.getByRole('link');
+    const box = (await link.boundingBox())!;
+    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 120, y, { steps: 5 });
+    await page.mouse.up();
+    await page.waitForTimeout(500);
+    expect(context.pages()).toHaveLength(1);
+
+    const popup = context.waitForEvent('page');
+    await page.mouse.click(x, y);
+    expect((await popup).url()).toBe(SITE);
+
+    // Los servicios sin web real no se pueden pulsar.
+    await pick(page, 'Gestión de pedidos');
+    await expect(link).toHaveCount(0);
+  });
+
+  test('«Pedir presupuesto» lleva al formulario con el servicio elegido', async ({ page }) => {
+    await pick(page, 'Gestión de pedidos');
+    await page.getByRole('link', { name: 'Pedir presupuesto: Gestión de pedidos' }).click();
+    await expect(page.locator('#contacto')).toBeInViewport({ ratio: 0.5, timeout: 20_000 });
+    await expect(page.getByLabel('Servicio', { exact: true })).toHaveValue('pedidos');
+  });
+
   test('en móvil cabe sin scroll horizontal y el gesto vertical sigue siendo scroll', async ({ browser }) => {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 800 }, hasTouch: true, isMobile: true });
     const page = await ctx.newPage();
     await page.goto('./#servicios');
     const device = page.locator('[data-device]');
     expect(await device.evaluate((el) => getComputedStyle(el).touchAction)).toBe('pan-y');
-    await page.getByRole('button', { name: 'Servicio siguiente' }).click();
-    await expect(page.getByRole('heading', { name: 'Gestión de pedidos' })).toBeVisible();
+    await pick(page, 'Gestión de pedidos');
     await expectNoOverflow(page);
     await ctx.close();
   });
 
-  test('los dispositivos 3D solo se descargan al acercarse la sección', async ({ page }) => {
-    const glb: string[] = [];
-    page.on('request', (r) => /laptop\.glb|phone\.glb/.test(r.url()) && glb.push(r.url()));
+  test('los dispositivos 3D se descargan después de cargar la portada, sin competir con ella', async ({ page }) => {
+    await page.goto('about:blank');
     await page.goto('./');
-    await expect(page.locator('html')).toHaveClass(/gl-on/, { timeout: 15_000 });
-    await page.waitForTimeout(700);
-    expect(glb).toEqual([]);
-    await page.locator('#servicios').scrollIntoViewIfNeeded();
-    await expect.poll(() => glb.length, { timeout: 10_000 }).toBe(2);
+    const timing = () =>
+      page.evaluate(() => ({
+        load: performance.getEntriesByType('navigation').map((n) => (n as PerformanceNavigationTiming).loadEventStart)[0],
+        glb: performance.getEntriesByType('resource').filter((r) => /(laptop|phone)\.glb/.test(r.name)).map((r) => r.startTime),
+      }));
+    await expect.poll(async () => (await timing()).glb.length, { timeout: 15_000 }).toBe(2);
+    const t = await timing();
+    for (const start of t.glb) expect(start).toBeGreaterThanOrEqual(t.load);
+  });
+
+  test('la cabecera se adapta al lado blanco y vuelve en Contacto', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('./#servicios');
+    const btn = page.getByRole('button', { name: 'Sonido ambiente' });
+    await expect(btn).toHaveCSS('background-color', 'rgb(5, 5, 5)');
+    // Con 3D el lado blanco es la sala.
+    await expect(page.locator('html')).toHaveClass(/has-room/, { timeout: 20_000 });
+    // El menú queda entero sobre el lado negro.
+    const nav = (await page.getByRole('navigation', { name: 'Secciones' }).boundingBox())!;
+    expect(nav.x + nav.width).toBeLessThan(1440 * 0.6);
+    await page.evaluate(() => document.getElementById('contacto')!.scrollIntoView());
+    await expect(btn).not.toHaveCSS('background-color', 'rgb(5, 5, 5)');
+    // Empieza en silencio; se enciende y se apaga.
+    await expect(btn).toHaveAttribute('aria-pressed', 'false');
+    await btn.click();
+    await expect(btn).toHaveAttribute('aria-pressed', 'true');
   });
 });

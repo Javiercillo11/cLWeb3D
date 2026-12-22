@@ -87,3 +87,12 @@ if (form && done) {
     control('nombre').focus();
   });
 }
+
+// «Pedir presupuesto» de un servicio: llega al formulario con ese servicio ya elegido.
+document.addEventListener('click', (e) => {
+  const id = (e.target as Element).closest<HTMLElement>('[data-service]')?.dataset.service;
+  const select = document.querySelector<HTMLSelectElement>('#f-servicio');
+  if (!id || !select) return;
+  select.value = id;
+  select.dispatchEvent(new Event('change', { bubbles: true }));
+});

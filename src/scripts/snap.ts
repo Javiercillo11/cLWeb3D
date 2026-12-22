@@ -20,8 +20,22 @@ if (root.classList.contains('motion') && sections.length > 1) {
   let lastWheel = 0;
   let lastDelta = 0;
 
+  /** Servicios se recorre por paradas: una pantalla de scroll por servicio, con el contenido fijo. */
+  const pin = document.querySelector<HTMLElement>('[data-svc-pin]')!;
+  const svc = sections.indexOf(pin.closest('section')!);
+  const stops = pin.querySelectorAll('[data-slide]').length;
+  const stopTop = (i: number) => topOf(sections[svc]) + (i * (sections[svc].offsetHeight - pin.offsetHeight)) / (stops - 1);
+  /** Pantallas de la página en orden: cada sección, y cada parada dentro de Servicios. */
+  const panels = () =>
+    sections.flatMap((s, i) =>
+      i === svc
+        ? Array.from({ length: stops }, (_, k) => ({ top: stopTop(k), height: innerHeight, pinned: true }))
+        : [{ top: topOf(s), height: s.offsetHeight, pinned: false }],
+    );
+
   const topOf = (el: HTMLElement) => el.getBoundingClientRect().top + scrollY;
-  const busy = () => !!tween?.isActive();
+  /** El paso de la portada a Servicios sigue un rato después de llegar el scroll (three/devices.ts). */
+  const busy = () => !!tween?.isActive() || root.classList.contains('is-bridging');
 
   function animate(y: number) {
     const max = root.scrollHeight - innerHeight;
@@ -30,6 +44,7 @@ if (root.classList.contains('motion') && sections.length > 1) {
     if (Math.abs(to - scrollY) < 2) return;
     // Mientras dura el salto el ajuste nativo no debe corregir cada paso.
     root.classList.add('is-snapping');
+    document.dispatchEvent(new CustomEvent('snap:start', { detail: to }));
     tween = gsap.to(window, {
       scrollTo: { y: to, autoKill: false },
       duration: DURATION,
@@ -42,30 +57,24 @@ if (root.classList.contains('motion') && sections.length > 1) {
     });
   }
 
-  /** Sección en la que está la parte alta de la pantalla. */
-  function current() {
-    let i = 0;
-    while (i < sections.length - 1 && topOf(sections[i + 1]) <= scrollY + EDGE) i++;
-    return i;
-  }
-
   /**
    * Destino de un paso en la dirección dada, o `null` si toca scroll normal: dentro de
    * una sección más alta que la pantalla, o más allá de la primera o la última.
    */
   function target(dir: 1 | -1): number | null {
-    const i = current();
-    const top = topOf(sections[i]);
-    const bottom = top + sections[i].offsetHeight;
+    const all = panels();
+    let i = 0;
+    while (i < all.length - 1 && all[i + 1].top <= scrollY + EDGE) i++;
+    const { top, height, pinned } = all[i];
     if (dir > 0) {
-      if (bottom - (scrollY + innerHeight) > EDGE || i === sections.length - 1) return null;
-      return topOf(sections[i + 1]);
+      if (i === all.length - 1 || (!pinned && top + height - (scrollY + innerHeight) > EDGE)) return null;
+      return all[i + 1].top;
     }
-    if (scrollY - top > EDGE || i === 0) return null;
+    if (scrollY - top > EDGE) return pinned ? top : null;
+    if (i === 0) return null;
     // Al volver, una sección alta se retoma por su final.
-    const prev = sections[i - 1];
-    const prevTop = topOf(prev);
-    return Math.max(prevTop, prevTop + prev.offsetHeight - innerHeight);
+    const prev = all[i - 1];
+    return Math.max(prev.top, prev.top + prev.height - innerHeight);
   }
 
   addEventListener(

@@ -1,5 +1,10 @@
-import { expect, test } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
 import { expectNoOverflow, heightFor, trackErrors, WIDTHS } from './helpers';
+
+/** Con WebGL por software los fotogramas son lentos: margen amplio para lo que depende de ellos. */
+const SLOW = { timeout: 15_000 };
+const progress = (page: Page, p: number) =>
+  page.evaluate((p) => scrollTo(0, Math.round(p * document.getElementById('servicios')!.offsetTop)), p);
 
 test.describe('portada', () => {
   for (const w of WIDTHS) {
@@ -8,90 +13,104 @@ test.describe('portada', () => {
       await page.setViewportSize({ width: w, height: heightFor(w) });
       await page.goto('./');
       await expect(page.locator('h1')).toHaveCount(1);
-      await expect(page.locator('h1')).toContainText('Digitalizamos tu negocio.');
-      const cta = page.getByRole('link', { name: 'Explorar servicios' });
-      await expect(cta).toBeVisible();
-      // El CTA principal cabe en la primera pantalla.
-      const box = (await cta.boundingBox())!;
-      expect(box.y + box.height).toBeLessThanOrEqual(heightFor(w));
-      expect(box.height).toBeGreaterThanOrEqual(44);
+      await expect(page.locator('h1')).toBeInViewport({ ratio: 1 });
+      await expect(page.locator('.hero__sub')).toBeInViewport({ ratio: 1 });
+      await expect(page.getByRole('button', { name: 'Sonido ambiente' })).toBeInViewport({ ratio: 1 });
+      await expect(page.getByRole('button', { name: 'Menú' })).toBeVisible({ visible: w < 768 });
+      await expect(page.getByRole('link', { name: 'Pide tu proyecto' })).toBeInViewport({ ratio: 1 });
+      // La invitación a bajar, abajo en el centro y sin tocar los botones.
+      const hint = page.getByRole('link', { name: 'Scroll para descubrir' });
+      await expect(hint).toBeInViewport({ ratio: 1 });
+      const [box, cta] = [(await hint.boundingBox())!, (await page.locator('.hero__actions').boundingBox())!];
+      expect(Math.abs(box.x + box.width / 2 - w / 2)).toBeLessThan(2);
+      expect(box.y).toBeGreaterThanOrEqual(cta.y + cta.height);
       await expectNoOverflow(page);
       expect(errors).toEqual([]);
     });
   }
 
-  test('la animación de carga muestra solo la C y después entra el resto de la web', async ({ page }) => {
-    await page.goto('./', { waitUntil: 'commit' });
-    // Mientras dura, ni la cabecera ni el texto de la portada están a la vista.
-    await expect(page.locator('html')).toHaveClass(/motion/);
-    if (!(await page.evaluate(() => document.documentElement.classList.contains('intro-done')))) {
-      expect(await page.locator('.hero__copy').evaluate((el) => Number(getComputedStyle(el).opacity))).toBeLessThan(1);
-    }
-    await expect(page.locator('html')).toHaveClass(/intro-done/, { timeout: 10_000 });
-    await expect(page.locator('h1')).toBeVisible();
-    await expect(page.getByRole('navigation', { name: 'Secciones' })).toBeVisible();
-    // El logo pasa al menos 2 s solo, y la lámpara se enciende al final, con todo ya en su sitio.
-    const revealed = await page.evaluate(() => performance.getEntriesByName('intro-done')[0].startTime);
-    expect(revealed).toBeGreaterThan(2000);
-    await expect(page.getByRole('button', { name: 'Luz de la página' })).toHaveAttribute('aria-pressed', 'true', { timeout: 10_000 });
-    await expect(page.locator('html')).not.toHaveClass(/lamp-off/);
+  test('el menú está en la portada y no hay lámpara en ninguna sección', async ({ page }) => {
+    await page.goto('./');
+    const nav = page.getByRole('navigation', { name: 'Secciones' });
+    await expect(page.getByRole('link', { name: 'cLoak Studios, ir al inicio' })).toBeVisible();
+    for (const name of ['Inicio', 'Servicios', 'Contacto']) await expect(nav.getByRole('link', { name })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Luz de la página' })).toHaveCount(0);
   });
 
-  test('el logo de la portada se gira arrastrándolo con el ratón', async ({ page }) => {
-    const errors = trackErrors(page);
-    await page.setViewportSize({ width: 1440, height: 900 });
+  for (const [name, width, height, kind] of [['portátil', 1440, 900, 'pc'], ['móvil', 390, 800, 'ph']] as const) {
+    test(`al pasar a Servicios el vídeo se aleja hasta la pantalla del ${name}, y vuelve`, async ({ page }) => {
+      const errors = trackErrors(page);
+      await page.setViewportSize({ width, height });
+      await page.goto('./');
+      const html = page.locator('html');
+      const media = page.locator('[data-hero-media]');
+      await expect(html).toHaveClass(/has-bridge/, { timeout: 20_000 });
+      await expect(page.locator('[data-device]')).toHaveAttribute('data-kind', kind);
+      await expect(media).toHaveCSS('opacity', '1');
+      await progress(page, 0.5);
+      // A medio camino dibuja la escena 3D, por debajo del contenido.
+      await expect(html).toHaveClass(/(^|\s)bridge/, SLOW);
+      await expect(media).toHaveCSS('opacity', '0', SLOW);
+      await expect(page.locator('canvas.stage')).toHaveCSS('z-index', '0');
+      await progress(page, 1);
+      await expect(html).not.toHaveClass(/(^|\s)bridge/, SLOW);
+      await expect(page.locator('[data-svc-body]')).toHaveCSS('opacity', '1', SLOW);
+      await progress(page, 0);
+      await expect(html).not.toHaveClass(/(^|\s)bridge/, SLOW);
+      await expect(media).toHaveCSS('opacity', '1', SLOW);
+      await expect(page.locator('[data-hero-copy]')).toHaveCSS('opacity', '1', SLOW);
+      expect(errors).toEqual([]);
+    });
+  }
+
+  for (const [name, width, height, from, to] of [['móvil', 1440, 900, 'pc', 'ph'], ['portátil', 390, 800, 'ph', 'pc']] as const) {
+    test(`con el ${name} elegido a ${width}px se vuelve a la portada por su pantalla, sin cambiar de dispositivo`, async ({ page }) => {
+      const errors = trackErrors(page);
+      await page.setViewportSize({ width, height });
+      await page.goto('./');
+      const html = page.locator('html');
+      const device = page.locator('[data-device]');
+      await expect(html).toHaveClass(/has-bridge/, { timeout: 20_000 });
+      await progress(page, 1);
+      await expect(device).toHaveAttribute('data-kind', from);
+      await page.getByRole('switch', { name: 'Ver en móvil' }).click();
+      await expect(device).toHaveAttribute('data-kind', to);
+      await page.waitForTimeout(1500);
+      for (const p of [0.8, 0.4]) {
+        await progress(page, p);
+        await expect(html).toHaveClass(/(^|\s)bridge/, SLOW);
+        await expect(device).toHaveAttribute('data-kind', to);
+      }
+      await progress(page, 0);
+      await expect(html).not.toHaveClass(/(^|\s)bridge/, SLOW);
+      await expect(device).toHaveAttribute('data-kind', to);
+      await expect(page.locator('[data-hero-media]')).toHaveCSS('opacity', '1', SLOW);
+      expect(errors).toEqual([]);
+    });
+  }
+
+  test('«Scroll para descubrir» baja a Servicios', async ({ page }) => {
     await page.goto('./');
-    const stage = page.locator('.hero__stage');
-    await expect(stage).toHaveClass(/is-live/, { timeout: 20_000 });
-    await expect(page.locator('html')).toHaveClass(/intro-done/, { timeout: 10_000 });
-    const box = (await stage.boundingBox())!;
-    const y = box.y + box.height / 2;
-    await page.mouse.move(box.x + box.width * 0.3, y);
-    await page.mouse.down();
-    await page.mouse.move(box.x + box.width * 0.7, y + 30, { steps: 8 });
-    await expect(stage).toHaveClass(/is-dragging/);
-    await page.mouse.up();
-    await expect(stage).not.toHaveClass(/is-dragging/);
-    // Arrastrar no desplaza la página.
-    expect(await page.evaluate(() => scrollY)).toBe(0);
-    expect(errors).toEqual([]);
+    await page.getByRole('link', { name: 'Scroll para descubrir' }).click();
+    await expect(page.locator('[data-svc-pin]')).toBeInViewport({ ratio: 0.95, timeout: 20_000 });
+  });
+
+  test('el vídeo se para fuera de la portada', async ({ page }) => {
+    await page.goto('./');
+    const paused = () => page.locator('[data-hero-video]').evaluate((v: HTMLVideoElement) => v.paused);
+    await expect.poll(paused).toBe(false);
+    await page.evaluate(() => document.getElementById('contacto')!.scrollIntoView());
+    await expect.poll(paused).toBe(true);
   });
 
   test('la cabecera lleva el logo en lugar del texto, sin línea de separación', async ({ page }) => {
     await page.goto('./#servicios');
     const header = page.locator('[data-header]');
     await expect(header).toHaveClass(/is-stuck/);
-    const brand = header.getByRole('link', { name: 'cLoak Studios, ir al inicio' });
-    await expect(brand).toHaveText('');
-    await expect(brand.locator('[data-c]')).toHaveCount(1);
+    await expect(header.getByRole('link', { name: 'cLoak Studios, ir al inicio' })).toHaveText('');
     expect(await header.evaluate((el) => getComputedStyle(el).borderBottomWidth)).toBe('0px');
-    // Fondo negro en toda la web.
-    expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(0, 0, 0)');
-  });
-
-  test('la animación de carga termina sola y el contenido tiene un tope de 4,5 s', async ({ page }) => {
-    await page.goto('./', { waitUntil: 'commit' });
-    // El tope vive en CSS: se cumple aunque el arranque del 3D (aquí, por software) ocupe el hilo principal.
-    const delay = () =>
-      page.evaluate(() => {
-        const el = document.querySelector('.hero__copy');
-        if (document.documentElement.classList.contains('intro-done')) return '4.5s';
-        return el ? getComputedStyle(el).animationDelay : '';
-      });
-    // Con sondeo: en `commit` la hoja de estilos puede no haber llegado todavía.
-    await expect.poll(delay).toBe('4.5s');
-    await expect(page.locator('html')).toHaveClass(/intro-done/, { timeout: 10_000 });
-    await expect(page.getByRole('button', { name: 'Saltar intro' })).toBeHidden();
-  });
-
-  test('la intro se salta con el botón y con cualquier tecla', async ({ page }) => {
-    await page.goto('./');
-    await page.getByRole('button', { name: 'Saltar intro' }).click();
-    await expect(page.locator('html')).toHaveClass(/intro-done/, { timeout: 1000 });
-
-    await page.reload();
-    await page.keyboard.press('Tab');
-    await expect(page.locator('html')).toHaveClass(/intro-done/, { timeout: 1000 });
+    // El mismo fondo en toda la web.
+    expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(5, 5, 5)');
   });
 
   test('el 3D arranca con WebGL y el canvas es decorativo', async ({ page }) => {
@@ -105,17 +124,16 @@ test.describe('portada', () => {
     expect(errors).toEqual([]);
   });
 
-  test('con movimiento reducido no hay intro ni 3D y queda la imagen de respaldo', async ({ page }) => {
+  test('con movimiento reducido no hay vídeo ni 3D y queda la imagen', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     const requests: string[] = [];
     page.on('request', (r) => requests.push(r.url()));
     await page.goto('./');
-    await expect(page.locator('html')).toHaveClass(/intro-done/);
     await expect(page.locator('html')).not.toHaveClass(/gl-pending|motion/);
-    await expect(page.locator('.hero .poster')).toBeVisible();
+    await expect(page.locator('[data-hero-poster]')).toBeVisible();
     await expect(page.locator('canvas.stage')).toBeHidden();
     await page.waitForTimeout(800);
-    expect(requests.some((u) => /three\..*\.js|\.glb/.test(u)), 'no se descarga el 3D').toBe(false);
+    expect(requests.some((u) => /three\..*\.js|\.glb|\.mp4/.test(u)), 'no se descargan ni el 3D ni el vídeo').toBe(false);
   });
 
   test('sin WebGL la página funciona con la imagen de respaldo', async ({ page }) => {
@@ -128,8 +146,8 @@ test.describe('portada', () => {
     });
     await page.goto('./');
     await expect(page.locator('html')).not.toHaveClass(/gl-pending/, { timeout: 15_000 });
-    await expect(page.locator('.hero .poster')).toBeVisible();
-    await expect(page.getByRole('link', { name: 'Explorar servicios' })).toBeVisible();
+    await expect(page.locator('[data-hero-poster]')).toBeVisible();
+    await expect(page.locator('h1')).toBeVisible();
   });
 
   test('sin JavaScript el contenido y la navegación siguen disponibles', async ({ browser }) => {
@@ -138,7 +156,7 @@ test.describe('portada', () => {
     await page.goto('./');
     await expect(page.locator('h1')).toBeVisible();
     await expect(page.getByRole('navigation', { name: 'Secciones' }).getByRole('link', { name: 'Servicios' })).toBeVisible();
-    await expect(page.locator('.hero .poster')).toBeVisible();
+    await expect(page.locator('[data-hero-poster]')).toBeVisible();
     await ctx.close();
   });
 });

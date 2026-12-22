@@ -8,8 +8,6 @@ if (document.documentElement.classList.contains('motion')) {
       const shown = entries.filter((e) => e.isIntersecting).map((e) => e.target);
       if (!shown.length) return;
       shown.forEach((el) => io.unobserve(el));
-      // Cada paso del proceso pide a la C su gesto de construcción.
-      if (shown.some((el) => el.hasAttribute('data-gesture'))) document.dispatchEvent(new CustomEvent('c:gesture'));
       // La clase retira el estado inicial de CSS; GSAP anima desde él y limpia sus estilos al acabar.
       shown.forEach((el) => el.classList.add('is-in'));
       gsap.fromTo(

@@ -12,7 +12,7 @@ import {
   TextureLoader,
   WebGLRenderer,
 } from 'three';
-import { EASE } from './director';
+import { EASE } from './ease';
 import { createSymbolMaterial, createSymbolUniforms } from './materials';
 import { loadModel } from './models';
 import { Stage } from './stage';

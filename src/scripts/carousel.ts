@@ -1,6 +1,9 @@
 // Carrusel de servicios. Gestiona el estado (servicio y dispositivo), la
-// accesibilidad y el teclado; la escena 3D escucha el evento `svc:change`. Arrastrar sobre
-// el dispositivo lo gira (ver three/devices.ts): los servicios se cambian con las flechas.
+// accesibilidad y el paso de uno a otro con el scroll; la escena 3D escucha el evento `svc:change`. Arrastrar sobre
+// el dispositivo lo gira (ver three/devices.ts): los servicios se cambian con el scroll.
+import { wantsPhone } from './portrait';
+import { split } from './split';
+
 export type Kind = 'pc' | 'ph';
 export interface SvcChange {
   index: number;
@@ -14,13 +17,17 @@ const root = document.querySelector<HTMLElement>('[data-carousel]');
 if (root) {
   const slides = [...root.querySelectorAll<HTMLElement>('[data-slide]')];
   const live = root.querySelector<HTMLElement>('[data-live]')!;
-  const toggle = root.querySelector<HTMLElement>('[data-toggle]')!;
-  const toggleBtns = [...toggle.querySelectorAll<HTMLButtonElement>('button')];
+  /** Interruptor PC / móvil y el bloque que lo coloca. */
+  const toggle = root.querySelector<HTMLButtonElement>('[data-toggle]')!;
+  const controls = toggle.parentElement!;
+  const section = root.closest('section')!;
+  const pin = section.querySelector<HTMLElement>('[data-svc-pin]')!;
   const device = root.querySelector<HTMLElement>('[data-device]')!;
+  const link = root.querySelector<HTMLAnchorElement>('[data-device-link]')!;
   const shots = [...root.querySelectorAll<HTMLElement>('[data-shot]')];
 
   let index = 0;
-  let wanted: Kind = 'pc'; // preferencia del usuario; se mantiene entre servicios que la admiten
+  let wanted: Kind = wantsPhone ? 'ph' : 'pc'; // preferencia del usuario; se mantiene entre servicios que la admiten
 
   const kindFor = (i: number): Kind => (slides[i].dataset.pc && wanted === 'pc' ? 'pc' : 'ph');
   const screenFor = (i: number, k: Kind) => slides[i].dataset[k]!;
@@ -39,6 +46,15 @@ if (root) {
       void to.offsetWidth;
       to.classList.remove('no-anim');
     }
+    // Un servicio sí y otro no la composición se invierte: el dispositivo a la izquierda y el texto a la derecha.
+    const flip = index % 2 === 1;
+    const html = document.documentElement;
+    if (html.classList.contains('svc-flip') !== flip) {
+      html.classList.toggle('svc-flip', flip);
+      // El interruptor reaparece al otro lado cuando el dispositivo ya ha llegado.
+      if (reason !== 'init' && html.classList.contains('motion') && split.matches)
+        controls.animate({ opacity: [0, 0, 1], offset: [0, 0.6, 1] }, 800);
+    }
     slides.forEach((s, i) => {
       s.classList.toggle('is-active', i === index);
       s.toggleAttribute('inert', i !== index);
@@ -46,9 +62,13 @@ if (root) {
 
     // El selector solo aparece cuando el servicio tiene versión de PC y de móvil.
     toggle.hidden = !slides[index].dataset.pc;
-    toggleBtns.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.kind === kind)));
+    toggle.setAttribute('aria-checked', String(kind === 'ph'));
     device.dataset.kind = kind;
     device.dataset.screen = screen;
+    // Solo se puede pulsar el dispositivo si el servicio enseña una web real.
+    const { href } = slides[index].dataset;
+    link.hidden = !href;
+    if (href) link.href = href;
     shots.forEach((s) => s.classList.toggle('is-active', s.dataset.shot === screen));
 
     if (reason !== 'init') {
@@ -63,32 +83,26 @@ if (root) {
     );
   }
 
-  function go(to: number, dir?: 1 | -1) {
-    const n = slides.length;
-    const next = ((to % n) + n) % n;
-    if (next === index) return;
+  function go(to: number) {
+    if (to === index) return;
     const prev = index;
-    const d = dir ?? (next > index ? 1 : -1);
-    index = next;
-    render(d, 'slide', prev);
+    index = to;
+    render(to > prev ? 1 : -1, 'slide', prev);
   }
 
-  root.querySelector('[data-prev]')!.addEventListener('click', () => go(index - 1, -1));
-  root.querySelector('[data-next]')!.addEventListener('click', () => go(index + 1, 1));
-  toggleBtns.forEach((b) =>
-    b.addEventListener('click', () => {
-      const k = b.dataset.kind as Kind;
-      if (k === wanted && kindFor(index) === k) return;
-      wanted = k;
-      render(k === 'ph' ? 1 : -1, 'device');
-    }),
-  );
+  // El servicio lo decide el scroll: una pantalla por servicio. Con el salto animado se cambia ya al empezar
+  // el gesto (`snap:start` trae el destino); con scroll normal o táctil, a mitad de camino.
+  const topOf = () => section.getBoundingClientRect().top + scrollY;
+  const step = () => (section.offsetHeight - pin.offsetHeight) / (slides.length - 1);
+  const sync = (y: number) => go(Math.min(slides.length - 1, Math.max(0, Math.round((y - topOf()) / step()))));
+  document.addEventListener('snap:start', (e) => sync((e as CustomEvent<number>).detail));
+  addEventListener('scroll', () => document.documentElement.classList.contains('is-snapping') || sync(scrollY), { passive: true });
 
-  root.addEventListener('keydown', (e) => {
-    if ((e.target as HTMLElement).closest('a')) return;
-    if (e.key === 'ArrowRight') go(index + 1, 1);
-    else if (e.key === 'ArrowLeft') go(index - 1, -1);
+  toggle.addEventListener('click', () => {
+    wanted = kindFor(index) === 'pc' ? 'ph' : 'pc';
+    render(wanted === 'ph' ? 1 : -1, 'device');
   });
 
   render(1, 'init');
+  sync(scrollY);
 }

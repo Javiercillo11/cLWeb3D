@@ -1,58 +1,42 @@
-import { Director } from './director';
-import type { DeviceActor } from './devices';
-import { Lamp } from './lamp';
+import { DeviceActor } from './devices';
+import { damp } from './math';
 import { Quality } from './quality';
 import { Renderer } from './renderer';
+import { Room } from './room';
 import { Stage } from './stage';
-import { SymbolActor } from './symbol';
-
-export interface SceneHandle {
-  skipIntro(): void;
-  introDone: Promise<void>;
-}
-
-export interface BootOptions {
-  /**
-   * Se consulta justo antes de empezar la animación de carga: completa (logo solo en el centro),
-   * abreviada (la web ya está a la vista: el logo se revela en su sitio) o ninguna.
-   */
-  intro(): 'full' | 'in-place' | 'none';
-  /** La C deja el centro de la pantalla: es el momento de mostrar el resto de la web. */
-  onReveal(): void;
-  /** La lámpara se enciende: la página deja la penumbra. */
-  onLampOn(): void;
-}
 
 /** Arranca la isla 3D. Lanza si WebGL no está disponible. */
-export async function boot(canvas: HTMLCanvasElement, opts: BootOptions): Promise<SceneHandle> {
+export async function boot(canvas: HTMLCanvasElement): Promise<void> {
   const root = document.documentElement;
   const renderer = new Renderer(canvas);
   const stage = new Stage(renderer.gl);
-  const symbol = new SymbolActor(stage);
-  const lamp = new Lamp(stage);
-  const director = new Director(symbol, lamp);
-
-  const fallback = () => {
-    renderer.stop();
-    root.classList.remove('gl-on', 'gl-pending');
-  };
+  const room = new Room(stage);
   let devices: DeviceActor | undefined;
-  const quality = new Quality(renderer, { simplifyMaterials: () => symbol.simplify(), fallback });
+
+  const quality = new Quality(renderer, {
+    simplifyMaterials: () => room.simplify(),
+    fallback: () => {
+      renderer.stop();
+      devices?.release();
+      devices?.pauseClips();
+      root.classList.remove('gl-on', 'gl-pending', 'has-bridge', 'has-room');
+    },
+  });
 
   const measureDom = () => {
-    symbol.track.measure();
+    room.measure();
     devices?.measure();
   };
   const measure = () => {
+    stage.pixelRatio = renderer.pixelRatio;
     stage.resize(renderer.width, renderer.height);
     measureDom();
+    renderer.setWanted(true);
   };
   renderer.addResizeListener(measure);
   measure();
   // El layout cambia al cargar fuentes o contenido: se vuelve a medir.
   new ResizeObserver(measureDom).observe(document.body);
-
-  await symbol.load();
 
   let scroll = scrollY;
   let idle = 0;
@@ -64,74 +48,56 @@ export async function boot(canvas: HTMLCanvasElement, opts: BootOptions): Promis
     },
     { passive: true },
   );
-  if (matchMedia('(pointer: fine)').matches) {
-    addEventListener(
-      'pointermove',
-      (e) => {
-        symbol.pointer.x = (e.clientX / innerWidth) * 2 - 1;
-        symbol.pointer.y = (e.clientY / innerHeight) * 2 - 1;
-      },
-      { passive: true },
-    );
-  }
 
+  // En la portada la luz está apagada: se enciende al llegar a Servicios.
+  let power = root.classList.contains('on-hero') ? 0 : 1;
   renderer.setFrame((dt, time) => {
-    // El canvas va por encima de la página: con el menú móvil abierto no debe taparlo.
-    const covered = root.classList.contains('menu-open');
-    symbol.update(dt, time, scroll, renderer.width, renderer.height, covered);
-    devices?.update(dt, time, scroll, renderer.height, covered);
-    lamp.update(renderer.width, renderer.height, covered);
-    renderer.gl.render(stage.scene, stage.camera);
+    const onHero = root.classList.contains('on-hero');
+    devices?.update(dt, time, scroll, renderer.height);
+    power = devices?.bridging ? devices.glow : damp(power, onHero ? 0 : 1, 6, dt);
+    stage.setLight(power);
+    const { gl } = renderer;
+    if (devices?.visible) {
+      room.update(dt, time, devices);
+      canvas.style.transform = devices.offset ? `translateY(${-devices.offset}px)` : '';
+      // Primero la sala; el dispositivo va siempre por delante.
+      gl.render(room.scene, stage.camera);
+      gl.autoClear = false;
+      gl.clearDepth();
+      gl.render(stage.scene, stage.camera);
+      gl.autoClear = true;
+      root.classList.add('has-room');
+    } else gl.clear();
     // Sin nada visible no se dibuja: el bucle se reanuda con el siguiente scroll.
-    idle = symbol.visible || devices?.visible || lamp.visible ? 0 : idle + dt;
+    idle = devices?.visible ? 0 : idle + dt;
     if (idle > 0.4) renderer.setWanted(false);
     else quality.sample(dt);
   });
 
   // Compila los programas antes del primer frame para evitar un tirón al aparecer.
   await renderer.gl.compileAsync(stage.scene, stage.camera);
-  const mode = opts.intro();
-  const introDone = mode === 'none' ? Promise.resolve() : director.playIntro(mode === 'full', opts.onReveal, opts.onLampOn);
   renderer.start();
   root.classList.add('gl-on');
 
-  // Respuesta luminosa: el CTA principal dispara un barrido sobre la C.
-  document.querySelectorAll<HTMLElement>('[data-sweep]').forEach((el) => {
-    el.addEventListener('pointerenter', () => director.sweep());
-    el.addEventListener('focus', () => director.sweep());
-  });
-
-  document.addEventListener('c:gesture', () => director.build());
-
-  // Los dispositivos solo se descargan cuando la sección de servicios se acerca.
   const deviceEl = document.querySelector<HTMLElement>('[data-device]');
-  if (deviceEl) {
-    const near = new IntersectionObserver(
-      async ([e]) => {
-        if (!e.isIntersecting) return;
-        near.disconnect();
-        const { DeviceActor } = await import('./devices');
-        const actor = new DeviceActor(stage, deviceEl);
-        actor.measure();
-        await actor.load();
-        await renderer.gl.compileAsync(stage.scene, stage.camera);
-        devices = actor;
-        renderer.setWanted(true);
-        // La animación de entrada se lanza cuando el hueco ocupa de verdad la pantalla.
-        const enter = new IntersectionObserver(
-          ([en]) => {
-            if (!en.isIntersecting) return;
-            enter.disconnect();
-            actor.open();
-          },
-          { threshold: 0.45 },
-        );
-        enter.observe(deviceEl);
-      },
-      { rootMargin: '10% 0px' },
-    );
-    near.observe(deviceEl);
-  }
-
-  return { skipIntro: () => director.skipIntro(), introDone };
+  if (!deviceEl) return;
+  // Los dispositivos hacen falta ya en el primer scroll, pero no deben competir con la carga de la portada.
+  if (document.readyState !== 'complete') await new Promise((r) => addEventListener('load', r, { once: true }));
+  const actor = new DeviceActor(stage, deviceEl, room);
+  await actor.load();
+  actor.measure();
+  await Promise.all([stage.scene, room.scene].map((s) => renderer.gl.compileAsync(s, stage.camera)));
+  actor.warm(renderer.gl);
+  devices = actor;
+  renderer.setWanted(true);
+  // Si se llega a Servicios sin pasar por la portada, el portátil se abre al verse.
+  const enter = new IntersectionObserver(
+    ([e]) => {
+      if (!e.isIntersecting || actor.bridging) return;
+      enter.disconnect();
+      actor.open();
+    },
+    { threshold: 0.45 },
+  );
+  enter.observe(deviceEl);
 }

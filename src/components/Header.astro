@@ -1,16 +1,14 @@
 ---
 const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
 const links = [
+  { href: '#portada', label: 'Inicio' },
   { href: '#servicios', label: 'Servicios' },
-  { href: '#proceso', label: 'Proceso' },
-  { href: '#sobre', label: 'Sobre cLoak' },
+  { href: '#contacto', label: 'Contacto' },
 ];
 ---
 <header class="header" data-header>
   <a class="brand" href="#portada" aria-label="cLoak Studios, ir al inicio">
-    <!-- Logo de la guía de marca. Al salir de la portada el logo 3D vuela hasta aquí y le cede el sitio -->
     <img class="brand__img" src={`${base}assets/img/logo.webp`} alt="" width="333" height="120" decoding="async" />
-    <span class="brand__c" data-c data-c-fixed data-c-at="#servicios" data-c-dim="0" aria-hidden="true"></span>
   </a>
 
   <nav class="nav" id="nav" aria-label="Secciones">
@@ -20,7 +18,13 @@ const links = [
   </nav>
 
   <div class="header__actions">
-    <a class="btn btn--sm" href="#contacto" data-intro="talk">Hablemos</a>
+    <!-- Hilo musical: «Sonido ≈ On», del portfolio (scripts/sound.ts) -->
+    <button class="sound" type="button" aria-pressed="false" aria-label="Sonido ambiente" data-sound>
+      <span class="sound__word" aria-hidden="true">Sonido</span>
+      <svg class="sound__threads" viewBox="0 0 48 18" aria-hidden="true"><path d="M2 9H46" /><path d="M2 9H46" /><path d="M2 9H46" /><path d="M2 9H46" /></svg>
+      <span class="sound__state" aria-hidden="true" data-sound-state>Off</span>
+      <canvas class="sound__rain" aria-hidden="true"></canvas>
+    </button>
     <button class="menu-btn" type="button" aria-expanded="false" aria-controls="nav" data-menu>
       <span class="sr-only">Menú</span>
       <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
@@ -45,48 +49,74 @@ const links = [
     min-height: 2.75rem; border-radius: 0.5rem;
   }
   .brand__img { height: 3rem; width: auto; transition: opacity var(--t-content) var(--ease); }
-  /* Destino del logo 3D: la C del logo, a la izquierda de la imagen */
-  .brand__c { position: absolute; left: 0; top: 50%; height: 3rem; aspect-ratio: 1.19; transform: translateY(-50%); }
-  /* En la portada el logo es el 3D del centro: el de la cabecera aparece al dejarla */
-  :global(html.gl-pending) .header:not(.is-stuck) .brand__img { opacity: 0; }
 
   .nav__list { display: flex; gap: clamp(0.5rem, 2vw, 2rem); }
   .nav__link {
     position: relative; display: inline-flex; align-items: center; min-height: 2.75rem; padding-inline: 0.5rem;
-    color: var(--text-2); font: 500 0.9375rem / 1 var(--font-text); text-decoration: none;
+    color: var(--text-2); font: 400 1.0625rem / 1 var(--font-text); text-decoration: none;
     transition: color var(--t-micro) var(--ease);
   }
   .nav__link::after {
     content: ''; position: absolute; left: 0.5rem; right: 0.5rem; bottom: 0.5rem; height: 1px;
-    background: var(--violet); transform: scaleX(0); transform-origin: left;
+    background: var(--text); transform: scaleX(0); transform-origin: left;
     transition: transform var(--t-content) var(--ease);
   }
   .nav__link:hover, .nav__link[aria-current='true'] { color: var(--text); }
   .nav__link:hover::after, .nav__link[aria-current='true']::after { transform: scaleX(1); }
 
-  .header__actions { justify-self: end; display: flex; align-items: center; gap: 0.5rem; }
+  .header__actions { grid-column: -2; justify-self: end; display: flex; align-items: center; gap: 0.5rem; }
+
+  /* Encendido: hilos que se trenzan y luz cálida que sube desde el borde y se derrama por debajo. Apagado: un hilo plano */
+  .sound {
+    --glow: 255, 226, 194;
+    position: relative; display: inline-flex; align-items: center; gap: 0.75rem; min-height: 2.75rem; padding: 0 1.25rem;
+    border: 1px solid rgb(255 255 255 / 0.2); border-top-color: rgb(255 255 255 / 0.34); border-radius: var(--radius-pill);
+    background: linear-gradient(180deg, rgb(48 46 44 / 0.35), rgb(5 5 5 / 0.55)); color: rgb(250 250 250 / 0.78);
+    -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); isolation: isolate; cursor: pointer;
+    font: 500 0.6875rem / 1 var(--font-text); letter-spacing: 0.2em; text-transform: uppercase;
+    transition: color 500ms, border-color 500ms, background-color 500ms;
+  }
+  .sound::before {
+    content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none;
+    background: radial-gradient(70% 90% at 50% 130%, rgba(var(--glow), 0.5), rgba(var(--glow), 0.1) 55%, transparent 75%);
+    opacity: 0; transition: opacity 800ms ease;
+  }
+  .sound::after {
+    content: ''; position: absolute; left: 14%; right: 14%; top: calc(100% + 1px); height: 1.375rem; pointer-events: none;
+    background: radial-gradient(50% 70% at 50% 0, rgba(var(--glow), 0.3), transparent 72%);
+    opacity: 0; transition: opacity 800ms ease;
+  }
+  .sound__rain { position: absolute; left: 8%; top: calc(100% + 1px); width: 84%; height: 40px; pointer-events: none; }
+  .sound[aria-pressed='true'] { color: var(--text); border-bottom-color: rgba(var(--glow), 0.75); }
+  .sound[aria-pressed='true']::before, .sound[aria-pressed='true']::after { opacity: 1; }
+  .sound:hover { color: var(--white); border-top-color: rgb(255 255 255 / 0.6); }
+  .sound__threads { width: 3rem; height: 1.125rem; overflow: visible; }
+  .sound__threads path { fill: none; stroke: currentColor; stroke-width: 1.1; stroke-linecap: round; }
+  .sound__threads path:nth-child(2) { opacity: 0.75; }
+  .sound__threads path:nth-child(3) { opacity: 0.55; }
+  .sound__threads path:nth-child(4) { opacity: 0.4; }
+  .sound__state { min-width: 3ch; text-align: left; }
+  .sound[aria-pressed='true'] .sound__state { color: rgb(var(--glow)); }
+  :global(html:not(.js)) .sound { display: none; }
 
   .menu-btn {
-    display: none; place-items: center; width: 2.75rem; height: 2.75rem;
-    border: 1px solid var(--line-strong); border-radius: 50%; background: transparent; cursor: pointer;
+    display: none; place-items: center; width: 3.25rem; height: 2.75rem;
+    border: 1px solid var(--line-strong); border-radius: var(--radius-pill); background: var(--fill); cursor: pointer;
   }
   .menu-btn path { transition: transform var(--t-content) var(--ease); transform-origin: 12px 12px; }
   .menu-btn[aria-expanded='true'] .menu-btn__a { transform: translateY(4px) rotate(45deg); }
   .menu-btn[aria-expanded='true'] .menu-btn__b { transform: translateY(-4px) rotate(-45deg); }
 
-  @keyframes drop {
-    from { opacity: 0; transform: translateY(-0.75rem); }
-    to { opacity: 1; transform: none; }
-  }
-  /* Durante la animación de carga solo está la C (base.css); después entra la cabecera */
-  :global(html.motion.intro-done:not(.intro-skip)) :is(.nav__list, .header__actions) {
-    animation: drop 800ms var(--ease) both;
-  }
-  :global(html.motion.intro-done:not(.intro-skip)) .header__actions { animation-delay: 150ms; }
+  /* Mientras el vídeo se aleja, la cabecera flota sobre él */
+  :global(html:is(.bridge, .has-room.on-light)) .header.is-stuck { background: transparent; }
 
   @media (max-width: 47.99rem) {
     .header { grid-template-columns: 1fr auto; }
     .menu-btn { display: grid; }
+    /* En móvil, solo los hilos */
+    .sound { padding: 0 0.875rem; }
+    .sound__word, .sound__state { display: none; }
+    .sound__threads { width: 2.375rem; }
     /* Sin JS el menú se muestra siempre como fila bajo la cabecera */
     .nav {
       position: absolute; inset: var(--header-h) 0 auto 0;
@@ -100,9 +130,26 @@ const links = [
     :global(html.js) .nav.is-open { visibility: visible; opacity: 1; transform: none; transition-delay: 0s; }
     :global(html:not(.js)) .menu-btn { display: none; }
   }
+
+  /* Sobre el lado blanco de Servicios: cabecera transparente y el sonido, sobre negro liso */
+  @media (min-width: 56rem) and (min-aspect-ratio: 5/4) {
+    :global(html.on-light) .header.is-stuck { background: transparent; }
+    :global(html.on-light) .sound { background: var(--space); border-color: var(--space); --focus: var(--space); }
+    /* Con la composición invertida la diagonal deja el menú sobre el blanco */
+    :global(html.svc-flip.nav-dark) .nav__link { color: #3f3e3e; --focus: var(--space); }
+    :global(html.svc-flip.nav-dark) .nav__link:is(:hover, [aria-current='true']) { color: var(--space); }
+    :global(html.svc-flip.nav-dark) .nav__link::after { background: var(--space); }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    @keyframes rise { from { opacity: 0; transform: translateY(0.875rem); } }
+    .brand, .nav__list, .header__actions { animation: rise 0.8s var(--ease) backwards; }
+  }
 </style>
 
 <script>
+  import '../scripts/sound.ts';
+
   const header = document.querySelector<HTMLElement>('[data-header]')!;
   const btn = header.querySelector<HTMLButtonElement>('[data-menu]')!;
   const nav = header.querySelector<HTMLElement>('#nav')!;
@@ -130,8 +177,25 @@ const links = [
   document.body.prepend(sentinel);
   new IntersectionObserver(([e]) => header.classList.toggle('is-stuck', !e.isIntersecting)).observe(sentinel);
 
+  // ¿La cabecera está sobre Servicios? Durante el paso desde la portada lo decide three/devices.ts, según el blanco.
+  const services = document.getElementById('servicios');
+  if (services) {
+    const root = document.documentElement;
+    const check = () => {
+      if (root.classList.contains('bridge')) return;
+      const { top, bottom } = services.getBoundingClientRect();
+      const mid = header.offsetHeight / 2;
+      root.classList.toggle('nav-dark', top <= mid && bottom > mid);
+      root.classList.toggle('on-light', top <= mid && bottom > mid);
+    };
+    addEventListener('scroll', check, { passive: true });
+    addEventListener('resize', check);
+    document.addEventListener('bridge:end', check);
+    check();
+  }
+
   // Sección activa en la navegación.
-const links = [...nav.querySelectorAll<HTMLAnchorElement>('a')];
+  const links = [...nav.querySelectorAll<HTMLAnchorElement>('a')];
   const byId = new Map(links.map((a) => [a.hash.slice(1), a]));
   const spy = new IntersectionObserver(
     (entries) => {

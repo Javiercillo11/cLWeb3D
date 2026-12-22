@@ -19,7 +19,7 @@ html {
 /* Pantallas táctiles: el navegador encaja cada sección al soltar el dedo */
 @media (pointer: coarse) {
   html.motion:not(.is-snapping) { scroll-snap-type: y mandatory; }
-  html.motion main > section { scroll-snap-align: start; scroll-snap-stop: always; }
+  html.motion :is(main > section, .svc__stop) { scroll-snap-align: start; scroll-snap-stop: always; }
   html.motion .footer { scroll-snap-align: end; }
 }
 
@@ -33,13 +33,13 @@ body {
   overflow-x: clip;
 }
 
-::selection { background: var(--violet-deep); color: var(--text); }
+::selection { background: var(--text); color: var(--space); }
 
 h1, h2, h3, p, ul, ol, figure { margin: 0; }
 ul, ol { padding: 0; list-style: none; }
 img, svg, canvas { display: block; max-width: 100%; }
 button, input, select, textarea { font: inherit; color: inherit; }
-a { color: var(--violet-soft); text-underline-offset: 0.2em; }
+a { color: var(--text); text-underline-offset: 0.2em; }
 
 :focus-visible {
   outline: 2px solid var(--focus);
@@ -61,59 +61,42 @@ a { color: var(--violet-soft); text-underline-offset: 0.2em; }
 }
 .skip-link:focus-visible { transform: none; }
 
-/* ---------- Escena 3D: un único canvas fijo y transparente, por encima de la página ---------- */
+/* ---------- Escena 3D: un único canvas fijo, por debajo del contenido ---------- */
 .stage {
-  position: fixed; inset: 0; z-index: 30;
+  position: fixed; inset: 0; z-index: 0;
   width: 100%; height: 100lvh;
   pointer-events: none;
   opacity: 0;
-  transition: opacity 600ms var(--ease);
 }
 html.gl-on .stage { opacity: 1; }
 html:not(.gl-pending) .stage { display: none; }
 
-/* Imagen de respaldo dentro de cada hueco 3D */
-.poster {
-  position: absolute; inset: -8% 0; width: 100%; height: 116%; object-fit: contain;
+/* ---------- Servicios: el lado blanco ---------- */
+/* Con 3D lo dibuja three/room.ts a partir de esta misma forma: un muro con grosor y una sala detrás. */
+/* Un rayo separa el negro del blanco. Vértices del blanco: a (arriba izda.), m1 y m2 (quiebro del borde superior,
+   en vertical), b (arriba dcha.), esquina inferior dcha., d (abajo izda.) y n1 y n2 (quiebro del borde izquierdo,
+   en ancho). El quiebro que no toca se pliega sobre su esquina: así la forma siempre se puede animar. */
+:root {
+  /* El título crece con el ancho: el rayo baja lo mismo */
+  --top: calc(var(--header-h) + clamp(0rem, 10.6vw - 2.6rem, 2.4rem));
+  --ax: 0%; --ay: calc(var(--top) + 9.75rem);
+  --m1x: 62%; --m1y: calc(var(--top) + 6.75rem);
+  --m2x: 42%; --m2y: calc(var(--top) + 8.75rem);
+  --by: calc(var(--top) + 5.75rem);
+  --dx: 0%;
+  --n1x: 0%; --n1y: var(--ay); --n2x: 0%; --n2y: var(--ay);
+  --light-shape: polygon(var(--ax) var(--ay), var(--m1x) var(--m1y), var(--m2x) var(--m2y), 100% var(--by), 100% 100%, var(--dx) 100%, var(--n1x) var(--n1y), var(--n2x) var(--n2y));
 }
-html.gl-pending .poster { display: none; }
-
-/* Animación de carga: mientras dura solo se ve la C. El contenido tiene además un tope propio
-   en CSS, que se cumple aunque el hilo principal esté ocupado arrancando el 3D. */
-@keyframes late-reveal { to { opacity: 1; } }
-html.motion:not(.intro-done) :is(.header, .hero__copy) {
-  opacity: 0;
-  animation: late-reveal 500ms var(--ease) 4500ms forwards;
+/* Composición invertida (servicios pares) */
+:root.svc-flip {
+  --ay: calc(var(--top) + 5.75rem); --m1x: 58%; --m1y: calc(var(--top) + 8.75rem); --m2x: 38%; --m2y: calc(var(--top) + 6.75rem); --by: calc(var(--top) + 9.75rem);
 }
-
-/* ---------- La bombilla: luz de toda la web ---------- */
-/* --lamp: 1 encendida, 0 apagada. Registrada como número para poder animarla. */
-@property --lamp { syntax: '<number>'; inherits: true; initial-value: 1; }
-html { --lamp: 1; transition: --lamp 500ms var(--ease); }
-html.lamp-off { --lamp: 0; }
-/* Los títulos recogen su luz: plena bajo la bombilla (arriba, en el centro de la pantalla) y más
-   apagada cuanto más lejos. El degradado va fijo a la pantalla, así que la luz no se mueve con el scroll. */
-.hero__title, .h2, .slide__title, .step__title, .about__name, .value dt {
-  color: transparent;
-  background: radial-gradient(ellipse 70vw 125vh at 50% 0, #fffaf0 0, #fffaf0 42%, #bcb8c8 72%, #7f7b8d 100%) fixed;
-  -webkit-background-clip: text; background-clip: text;
-  /* El degradado solo se pinta dentro de la caja: se le da sitio a los rabos de g, p, q, j */
-  padding-bottom: 0.16em;
+@media (min-width: 56rem) and (min-aspect-ratio: 5/4) {
+  :root, :root.svc-flip { --ay: 0%; --by: 0%; --m1x: 100%; --m1y: 0%; --m2x: 100%; --m2y: 0%; --n1y: 39%; --n2y: 56%; }
+  :root { --ax: 69%; --n2x: 51%; --n1x: 47.5%; --dx: 34%; }
+  /* Abajo cae más recto que su espejo: deja sitio al texto y al botón sobre el blanco */
+  :root.svc-flip { --ax: 31%; --n2x: 49%; --n1x: 52.5%; --dx: 57%; }
 }
-/* Con la bombilla apagada todo queda en penumbra. Con opacidad sobre el negro del fondo y no
-   con un filtro, que anclaría los degradados fijos de los títulos a su contenedor. */
-.page, .footer, .nav, .header__actions, .brand__img { opacity: calc(0.32 + 0.68 * var(--lamp)); }
-@media (forced-colors: active) {
-  .hero__title, .h2, .slide__title, .step__title, .about__name, .value dt { color: CanvasText; background: none; }
-}
-/* Interruptor: zona pulsable sobre la bombilla (el canvas no recibe el puntero) */
-.lamp-btn {
-  position: fixed; top: 0; left: 50%; z-index: 40; transform: translateX(-50%);
-  width: 2rem; height: 1.625rem; padding: 0; border: 0; border-radius: 0 0 1rem 1rem;
-  background: none; cursor: pointer;
-}
-html:not(.gl-on) .lamp-btn, html.menu-open .lamp-btn { display: none; }
-
 /* ---------- Estructura ---------- */
 .page { position: relative; z-index: 1; }
 
@@ -128,13 +111,11 @@ html:not(.gl-on) .lamp-btn, html.menu-open .lamp-btn { display: none; }
 .section__inner { width: 100%; max-width: var(--content); margin-inline: auto; }
 
 .h2 {
-  font: 700 var(--fs-h2) / 1.06 var(--font-display);
-  letter-spacing: -0.028em;
+  font: var(--title-weight) var(--fs-h2) / 0.95 var(--font-display); font-stretch: var(--title-stretch); text-transform: uppercase;
+  letter-spacing: -0.005em;
   text-wrap: balance;
 }
-.h2 em { font-style: normal; color: var(--violet-soft); }
-/* El titular de la portada va entero en blanco */
-.hero__title em { font-style: normal; }
+.h2 em { font-style: normal; }
 
 .lead {
   max-width: 58ch;
@@ -161,41 +142,20 @@ html:not(.gl-on) .lamp-btn, html.menu-open .lamp-btn { display: none; }
   min-height: 3rem; padding: 0 1.5rem;
   border: 1px solid var(--btn-line); border-radius: var(--radius-pill);
   background: var(--btn-bg); color: var(--btn-fg);
-  font: 600 0.9375rem / 1 var(--font-text); letter-spacing: -0.005em;
+  font: 500 1.0625rem / 1 var(--font-text);
   text-decoration: none; white-space: nowrap; cursor: pointer;
-  overflow: hidden; isolation: isolate;
   transition:
     border-color var(--t-micro) var(--ease),
     background-color var(--t-micro) var(--ease),
-    box-shadow var(--t-content) var(--ease),
     transform var(--t-micro) var(--ease);
 }
-/* Respuesta luminosa: un barrido de luz cruza el botón al pasar el cursor */
-.btn::after {
-  content: ''; position: absolute; inset: 0; z-index: -1;
-  background: linear-gradient(100deg, transparent 30%, rgb(212 0 240 / 0.28) 50%, transparent 70%);
-  transform: translateX(-110%);
-  transition: transform 520ms var(--ease);
-}
-.btn:hover::after, .btn:focus-visible::after { transform: translateX(110%); }
-.btn:hover { --btn-line: rgb(185 162 255 / 0.6); background-color: rgb(139 92 246 / 0.1); }
+.btn:hover { --btn-line: rgb(255 255 255 / 0.4); background-color: var(--fill); }
 .btn:active { transform: scale(0.975); }
 .btn[disabled], .btn[aria-disabled='true'] { opacity: 0.5; cursor: not-allowed; }
 
-.btn--primary {
-  --btn-bg: var(--text);
-  --btn-fg: var(--space);
-  --btn-line: var(--text);
-  box-shadow: 0 10px 34px -14px rgb(139 92 246 / 0.9);
-}
-.btn--primary::after {
-  background: linear-gradient(100deg, transparent 30%, rgb(139 92 246 / 0.35) 50%, transparent 70%);
-}
-.btn--primary:hover {
-  --btn-line: #fff; background-color: #fff;
-  box-shadow: 0 16px 44px -14px rgb(212 0 240 / 0.85);
-}
-.btn--sm { min-height: 2.75rem; padding: 0 1.125rem; font-size: 0.875rem; }
+.btn--primary { --btn-bg: var(--white); --btn-fg: var(--space); --btn-line: var(--white); }
+.btn--primary:hover { --btn-line: #dedddd; background-color: #dedddd; }
+.btn--sm { min-height: 2.75rem; padding: 0 1.5rem; font-size: 1rem; }
 
 .btn .icon { width: 1rem; height: 1rem; flex: none; transition: transform var(--t-content) var(--ease); }
 .btn:hover .icon--down { transform: translateY(3px); }

@@ -9,6 +9,8 @@ import { MeshoptEncoder } from 'meshoptimizer';
 
 const SRC = 'blender/out/web';
 const OUT = 'public/assets/3d';
+// El portátil y el móvil de la web salen de tools/import-devices.mjs, no de Blender.
+const EXTERNAL = new Set(['laptop.glb', 'phone.glb']);
 
 await MeshoptEncoder.ready;
 await mkdir(OUT, { recursive: true });
@@ -16,7 +18,7 @@ const io = new NodeIO()
   .registerExtensions([EXTMeshoptCompression, EXTTextureWebP, KHRMeshQuantization])
   .registerDependencies({ 'meshopt.encoder': MeshoptEncoder });
 
-for (const file of (await readdir(SRC)).filter((f) => f.endsWith('.glb'))) {
+for (const file of (await readdir(SRC)).filter((f) => f.endsWith('.glb') && !EXTERNAL.has(f))) {
   const doc = await io.read(join(SRC, file));
   await doc.transform(
     dedup(),

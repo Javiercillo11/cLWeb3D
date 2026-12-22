@@ -7,7 +7,7 @@ import { stat } from 'node:fs/promises';
 
 const src = pathToFileURL('tools/screens/index.html').href;
 const out = 'public/assets/screens';
-const PC = { width: 1280, height: 800 };
+const PC = { width: 1280, height: 720 };
 const PH = { width: 540, height: 1177 }; // proporción de la pantalla del modelo (0,4586)
 const screens = [
   ['web-pc', PC], ['web-ph', PH], ['ped-pc', PC], ['ped-ph', PH], ['carta', PH], ['res', PH],

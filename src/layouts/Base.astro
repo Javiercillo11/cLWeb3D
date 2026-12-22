@@ -1,11 +1,8 @@
 ---
-import '@fontsource-variable/plus-jakarta-sans/wght.css';
-import '@fontsource-variable/inter/wght.css';
-import '@fontsource-variable/jetbrains-mono/wght.css';
+import '@fontsource-variable/archivo/wdth.css';
 import '../styles/tokens.css';
 import '../styles/base.css';
-import displayFont from '@fontsource-variable/plus-jakarta-sans/files/plus-jakarta-sans-latin-wght-normal.woff2?url';
-import textFont from '@fontsource-variable/inter/files/inter-latin-wght-normal.woff2?url';
+import fontUrl from '@fontsource-variable/archivo/files/archivo-latin-wdth-normal.woff2?url';
 
 interface Props {
   title: string;
@@ -21,14 +18,13 @@ const ogImage = new URL(`${base}og.jpg`, Astro.site).href;
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#000000" />
+    <meta name="theme-color" content="#050505" />
     <title>{title}</title>
     <meta name="description" content={description} />
     <link rel="canonical" href={canonical} />
     <link rel="icon" type="image/png" href={`${base}favicon.png`} />
     <link rel="apple-touch-icon" href={`${base}favicon.png`} />
-    <link rel="preload" href={displayFont} as="font" type="font/woff2" crossorigin />
-    <link rel="preload" href={textFont} as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href={fontUrl} as="font" type="font/woff2" crossorigin />
 
     <meta property="og:type" content="website" />
     <meta property="og:locale" content="es_ES" />
@@ -44,6 +40,7 @@ const ogImage = new URL(`${base}og.jpg`, Astro.site).href;
       (function () {
         var d = document.documentElement;
         d.classList.add('js');
+        if (location.hash.length < 2) d.classList.add('on-hero');
         if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
         d.classList.add('motion');
         // Si el navegador puede ofrecer WebGL se oculta la imagen de respaldo mientras carga el 3D.
@@ -55,10 +52,6 @@ const ogImage = new URL(`${base}og.jpg`, Astro.site).href;
     <a class="skip-link" href="#contenido">Saltar al contenido</a>
     <canvas class="stage" data-stage aria-hidden="true"></canvas>
     <slot />
-    <!-- Al final del documento para no alterar el orden de tabulación de la cabecera -->
-    <button class="lamp-btn" type="button" aria-pressed="true" data-lamp>
-      <span class="sr-only">Luz de la página</span>
-    </button>
     <script>
       import '../scripts/app.ts';
     </script>

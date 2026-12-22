@@ -1,5 +1,6 @@
 ---
 // Sin proveedor de envío todavía: al definir PUBLIC_FORM_ENDPOINT el formulario hace POST (JSON) a esa URL.
+const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
 const endpoint = import.meta.env.PUBLIC_FORM_ENDPOINT ?? '';
 const services = [
   { value: 'web', label: 'Página web para mi negocio' },
@@ -51,7 +52,7 @@ const services = [
         <input id="f-web" name="web" type="text" tabindex="-1" autocomplete="off" />
       </div>
 
-      <button class="btn btn--primary form__submit" type="submit" data-sweep>Enviar solicitud</button>
+      <button class="btn btn--primary form__submit" type="submit">Enviar solicitud</button>
       {!endpoint && <p class="form__note">El envío aún no está conectado: el formulario valida los datos, pero la solicitud no se envía.</p>}
       <p class="form__status" role="status" aria-live="polite" data-status></p>
     </form>
@@ -66,12 +67,11 @@ const services = [
 </section>
 
 <footer class="footer">
-  <p class="footer__brand"><span>cLoak</span> <span class="mono">Studios</span></p>
+  <img class="footer__brand" src={`${base}assets/img/logo.webp`} alt="cLoak Studios" width="333" height="120" loading="lazy" decoding="async" />
   <nav aria-label="Pie de página">
     <ul class="footer__nav">
       <li><a href="#servicios">Servicios</a></li>
-      <li><a href="#proceso">Proceso</a></li>
-      <li><a href="#sobre">Sobre cLoak</a></li>
+      <li><a href="#contacto">Contacto</a></li>
       <li><a href="#portada">Volver arriba</a></li>
     </ul>
   </nav>
@@ -79,29 +79,30 @@ const services = [
 </footer>
 
 <style>
-  .contact { overflow: clip; }
+  /* Fondo propio: la escena 3D queda detrás mientras se va hacia arriba */
+  .contact { overflow: clip; background: var(--space); }
   .contact__grid { position: relative; display: grid; gap: clamp(2rem, 5vw, 4rem); }
 
   .form, .done {
     padding: clamp(1.25rem, 3.5vw, 2.5rem);
     border: 1px solid var(--line); border-radius: calc(var(--radius) * 1.5);
-    background: rgb(10 10 12 / 0.9);
+    background: var(--surface);
   }
   .form { display: grid; gap: 1.25rem; }
   .field { display: grid; gap: 0.5rem; }
-  .field label { font: 600 var(--fs-small) / 1.2 var(--font-text); }
+  .field label { font: 500 var(--fs-small) / 1.2 var(--font-text); }
   .field :is(input, select, textarea) {
     width: 100%; min-height: 3.25rem; padding: 0.875rem 1rem;
     border: 1px solid var(--line-strong); border-radius: var(--radius);
-    background: var(--surface-2); color: var(--text); caret-color: var(--violet-soft);
+    background: var(--surface-2); color: var(--text); caret-color: var(--text);
     transition: border-color var(--t-micro) var(--ease), box-shadow var(--t-content) var(--ease), background-color var(--t-micro) var(--ease);
   }
   .field textarea { resize: vertical; min-height: 8rem; line-height: 1.5; }
-  .field :is(input, select, textarea):hover { border-color: rgb(185 162 255 / 0.5); }
-  /* Foco luminoso */
+  .field :is(input, select, textarea):hover { border-color: rgb(255 255 255 / 0.4); }
+  /* Foco */
   .field :is(input, select, textarea):focus-visible {
-    outline: none; border-color: var(--violet-soft); background: #150d26;
-    box-shadow: 0 0 0 3px rgb(139 92 246 / 0.35), 0 10px 30px -12px rgb(139 92 246 / 0.7);
+    outline: none; border-color: var(--text); background: #181818;
+    box-shadow: 0 0 0 3px rgb(255 255 255 / 0.22);
   }
   .field :is(input, select, textarea)[aria-invalid='true'] { border-color: var(--danger); }
   .select { position: relative; }
@@ -120,8 +121,8 @@ const services = [
 
   .done { display: grid; justify-items: start; gap: 0.875rem; align-content: center; min-height: 22rem; }
   .done[hidden], .form[hidden] { display: none; }
-  .done svg { color: var(--ok); }
-  .done__title { font: 700 var(--fs-h3) / 1.2 var(--font-display); }
+  .done svg { color: var(--text); }
+  .done__title { font: 500 var(--fs-h3) / 1.2 var(--font-display); }
   .done__text { color: var(--text-2); max-width: 44ch; }
   .done:focus-visible { outline-offset: -3px; }
 
@@ -131,9 +132,7 @@ const services = [
     padding: 2rem var(--gutter) 2.5rem; border-top: 1px solid var(--line);
     background: var(--space); color: var(--text-2); font-size: var(--fs-small);
   }
-  .footer__brand { display: flex; align-items: baseline; gap: 0.5rem; color: var(--text); }
-  .footer__brand span:first-child { font: 700 1.125rem / 1 var(--font-display); letter-spacing: -0.02em; }
-  .footer__brand .mono { color: var(--violet-soft); letter-spacing: 0.3em; font-size: 0.625rem; }
+  .footer__brand { width: auto; height: 2.5rem; }
   .footer__nav { display: flex; flex-wrap: wrap; gap: 0.25rem 1.5rem; }
   .footer__nav a { display: inline-flex; align-items: center; min-height: 2.75rem; color: var(--text-2); text-decoration: none; }
   .footer__nav a:hover { color: var(--text); text-decoration: underline; }
