@@ -19,6 +19,9 @@ const services = [
       </p>
     </div>
 
+    <!-- Marco de piedra (scripts/slab.ts) -->
+    <div class="slab" data-slab>
+    <canvas class="slab__stone" aria-hidden="true"></canvas>
     <form class="form" data-form data-endpoint={endpoint} novalidate data-reveal>
       <div class="field">
         <label for="f-nombre">Nombre</label>
@@ -66,6 +69,7 @@ const services = [
       <p class="done__text" data-done-text>Gracias. Te responderemos por email.</p>
       <button class="btn" type="button" data-again>Enviar otra solicitud</button>
     </div>
+    </div>
   </div>
 </section>
 
@@ -87,6 +91,13 @@ const services = [
   /* Mientras se cierra el muro se ve la escena; al acabar, su negro es el mismo que este */
   :global(html.sealing) .contact { background: transparent; }
   .contact__grid { position: relative; display: grid; gap: clamp(2rem, 5vw, 4rem); }
+
+  .slab { --frame: 13px; position: relative; isolation: isolate; border-radius: calc(var(--radius) * 1.5); }
+  .slab__stone { display: none; position: absolute; max-width: none; z-index: -1; inset: calc(var(--frame) * -2.4); width: calc(100% + var(--frame) * 4.8); height: calc(100% + var(--frame) * 4.8); pointer-events: none; }
+  .has-slab .slab__stone { display: block; }
+  /* Encajado en la piedra: hundido y sin borde propio */
+  .has-slab > :is(.form, .done) { border-color: #000; box-shadow: inset 0 3px 14px rgb(0 0 0 / 0.75), inset 0 0 0 1px rgb(0 0 0 / 0.6); }
+  .has-slab > :is(.form, .done)::before, .has-slab > :is(.form, .done)::after { content: none; }
 
   .form, .done {
     position: relative;
@@ -163,6 +174,7 @@ const services = [
   .footer__nav a:hover { color: var(--text); text-decoration: underline; }
 
   @media (min-width: 60rem) {
+    .slab { --frame: 26px; }
     .contact__grid { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); align-items: start; }
     .contact__intro { position: sticky; top: calc(var(--header-h) + 2rem); }
   }

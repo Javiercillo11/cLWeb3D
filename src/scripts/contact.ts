@@ -1,5 +1,7 @@
 // Formulario de contacto: validación con mensajes de texto, protección contra
 // spam (campo trampa + tiempo mínimo) y confirmación de envío.
+import { light } from './slab';
+
 const form = document.querySelector<HTMLFormElement>('[data-form]');
 const done = document.querySelector<HTMLElement>('[data-done]');
 
@@ -74,6 +76,7 @@ if (form && done) {
         submit.classList.add('is-ok');
         await new Promise((r) => setTimeout(r, 750));
         done.classList.add('is-lit');
+        light();
       }
       form.hidden = true;
       done.hidden = false;

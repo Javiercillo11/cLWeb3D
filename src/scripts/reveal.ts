@@ -1,6 +1,7 @@
 // Revelado de elementos `[data-reveal]` al entrar en el viewport.
 // Solo actúa con movimiento permitido; en otro caso el contenido ya es visible.
 import gsap from 'gsap';
+import { rise } from './slab';
 
 if (document.documentElement.classList.contains('motion')) {
   const io = new IntersectionObserver(
@@ -22,7 +23,7 @@ if (document.documentElement.classList.contains('motion')) {
   document.querySelectorAll('[data-reveal]').forEach((el) => contact?.contains(el) || io.observe(el));
 
   // Contacto espera a estar casi encajado: hasta entonces el muro se está cerrando detrás (three/devices.ts).
-  // Entonces una luz recorre el borde del formulario y los campos entran uno tras otro.
+  // Entonces la losa del formulario sale del muro, una luz recorre su borde y los campos entran uno tras otro.
   if (contact) {
     const enter = new IntersectionObserver(
       ([e]) => {
@@ -32,6 +33,7 @@ if (document.documentElement.classList.contains('motion')) {
         const form = contact.querySelector<HTMLElement>('[data-form]')!;
         items.forEach((el) => el.classList.add('is-in'));
         form.classList.add('is-lit');
+        rise();
         const from = { opacity: 0, y: 20 };
         const to = { opacity: 1, y: 0, duration: 0.6, ease: 'expo.out', stagger: 0.07, clearProps: 'opacity,transform' };
         gsap.fromTo([...items].filter((el) => el !== form), from, { ...to });

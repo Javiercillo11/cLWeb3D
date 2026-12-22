@@ -33,7 +33,7 @@ El fondo de Servicios es `room.ts`: lee la forma del rayo de `--light-shape` (`b
 
 Al hacer scroll, `devices.ts` dibuja el vídeo en la pantalla del portátil (o del móvil 3D si la ventana es vertical, ver `scripts/portrait.ts`), encajado al píxel con el de la portada, y lo lleva hasta su hueco `[data-device]` siguiendo el guion `PHASE` (alejarse, cerrarse, entrar el blanco, colocarse, abrirse). El paso tiene su propia duración (`BRIDGE`) y persigue al scroll. Por eso los vídeos tienen la proporción de esas pantallas (16:9 y 540:1177) y llevan el fundido con el fondo ya aplicado: si se cambian, hay que pasarlos por `tools/hero-video.mjs`. El lado blanco de Servicios entra durante el paso con `.light` (`base.css`, movido por `devices.ts`) por debajo del 3D, y después `.svc__light`, con la misma forma (`--light-shape`). Sin WebGL o con movimiento reducido las secciones pasan con scroll normal.
 
-De Servicios a Contacto es lo contrario, atado al scroll (`seal` en `devices.ts`): los objetos se retiran, el muro se cierra y aparece el formulario, con una luz que recorre su borde (`reveal.ts` y `Contact.astro`).
+De Servicios a Contacto es lo contrario, atado al scroll (`seal` en `devices.ts`): los objetos se retiran, el muro se cierra y aparece el formulario, dentro de un marco de piedra (`scripts/slab.ts`, un sombreador en su propio lienzo) por el que da una vuelta la luz.
 
 ## Pendiente de configurar
 
