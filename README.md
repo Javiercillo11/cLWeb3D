@@ -25,6 +25,7 @@ Landing de una sola página: Astro (estático) + Three.js + GSAP. El contenido v
 - `src/styles/` — tokens de marca y estilos base.
 - `src/scripts/` — arranque (`app.ts`), vídeo de la portada (`hero.ts`), salto por pantallas (`snap.ts`), servicios (`carousel.ts`), hilo musical (`sound.ts`), formulario y revelados.
 - `src/three/` — isla 3D: `renderer` (único canvas y bucle), `stage` (escena, luces, entorno, halos), `models` (carga GLB), `devices` (portátil y móvil, y el paso de la portada a su pantalla), `quality` (calidad adaptativa); `materials` y `sketches` solo los usa `/bocetos/`.
+- `src/scripts/leave.ts` — «Servicios» desde Contacto: hace una foto de Contacto y `devices` la aleja en la pantalla del dispositivo.
 - `blender/cloak_web.blend` — fuente de los modelos (escena `cLoak_Web`).
 
 ## De la portada a Servicios
@@ -33,9 +34,10 @@ El fondo de Servicios es `room.ts`: lee la forma del rayo de `--light-shape` (`b
 
 Al hacer scroll, `devices.ts` dibuja el vídeo en la pantalla del portátil (o del móvil 3D si la ventana es vertical, ver `scripts/portrait.ts`), encajado al píxel con el de la portada, y lo lleva hasta su hueco `[data-device]` siguiendo el guion `PHASE` (alejarse, cerrarse, entrar el blanco, colocarse, abrirse). El paso tiene su propia duración (`BRIDGE`) y persigue al scroll. Por eso los vídeos tienen la proporción de esas pantallas (16:9 y 540:1177) y llevan el fundido con el fondo ya aplicado: si se cambian, hay que pasarlos por `tools/hero-video.mjs`. El lado blanco de Servicios entra durante el paso con `.light` (`base.css`, movido por `devices.ts`) por debajo del 3D, y después `.svc__light`, con la misma forma (`--light-shape`). Sin WebGL o con movimiento reducido las secciones pasan con scroll normal.
 
-De Servicios a Contacto es lo contrario, atado al scroll (`seal` en `devices.ts`): los objetos se retiran, el muro se cierra y aparece el formulario, dentro de un marco de piedra (`scripts/slab.ts`, un sombreador en su propio lienzo) por el que da una vuelta la luz.
+De Servicios a «El proceso» va atado al scroll (`seal` en `devices.ts`): los objetos se retiran y el muro pasa al corte de esa sección (`--cut` en `Process.astro`). Al seguir bajando, el lienzo sube con la página y empalma con el muro de Contacto, que es un sombreador con la misma piedra en su propio lienzo (`scripts/wall.ts`) y llega hasta el final del pie. Su botón «Inicio» vuelve a la portada por la puerta de luz (`scripts/portal.ts`).
 
 ## Pendiente de configurar
 
+- **WhatsApp**: pon el número en `src/site.ts`. Sin él, el botón solo sale en desarrollo.
 - **Formulario**: define `PUBLIC_FORM_ENDPOINT` (URL que acepte POST JSON) para activar el envío. Sin ella valida y muestra un aviso de que el envío no está conectado.
 - **Dominio**: publicado bajo `/cLWeb3D`. Para `cloakstudios.app`, cambia `site` y `base` en `astro.config.mjs` y añade `public/CNAME`.

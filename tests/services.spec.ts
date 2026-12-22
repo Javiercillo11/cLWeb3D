@@ -14,7 +14,7 @@ test.describe('servicios', () => {
     await page.goto('./#servicios');
   });
 
-  test('un gesto de scroll pasa de servicio en servicio, lo anuncia y al final sale a Contacto', async ({ page }) => {
+  test('un gesto de scroll pasa de servicio en servicio, lo anuncia y al final sale a «El proceso»', async ({ page }) => {
     const errors = trackErrors(page);
     const carousel = page.getByRole('group', { name: 'Servicios' });
     const title = carousel.locator('.slide.is-active h3');
@@ -36,7 +36,7 @@ test.describe('servicios', () => {
     await expect(title).toHaveText(NAMES[2]);
     await step(1);
     await step(1);
-    await expect(page.locator('#contacto')).toBeInViewport({ ratio: 0.5 });
+    await expect(page.locator('#proceso')).toBeInViewport({ ratio: 0.5 });
     expect(errors).toEqual([]);
   });
 
@@ -82,6 +82,16 @@ test.describe('servicios', () => {
     await pick(page, 'Carta digital con QR');
     await expect(title).toHaveCSS('color', 'rgb(250, 250, 250)');
     expect(await x()).toBeLessThan(await x(device));
+  });
+
+  test('«Scroll para ver más» pasa a la pantalla siguiente, sin pisar el texto', async ({ page }) => {
+    const more = page.locator('#servicios').getByRole('button', { name: 'Scroll para ver más' });
+    await expect(more).toBeInViewport({ ratio: 1 });
+    await settled(page);
+    const [hint, cta] = [(await more.boundingBox())!, (await page.locator('.slide.is-active .slide__cta').boundingBox())!];
+    expect(hint.y).toBeGreaterThanOrEqual(cta.y + cta.height);
+    await more.click();
+    await expect(page.locator('.slide.is-active h3')).toHaveText(NAMES[1]);
   });
 
   test('se maneja con teclado', async ({ page }) => {
@@ -219,21 +229,20 @@ test.describe('servicios', () => {
     expect(errors).toEqual([]);
   });
 
-  test('al pasar a Contacto el muro se cierra y solo entonces aparece el formulario; al volver se deshace', async ({ page }) => {
+  test('al pasar a «El proceso» el muro cambia de corte y solo entonces aparece el texto; al volver se deshace', async ({ page }) => {
     const errors = trackErrors(page);
     const html = page.locator('html');
-    const grid = page.locator('.contact__grid');
+    const grid = page.locator('.proc__list');
     await expect(html).toHaveClass(/has-room/, { timeout: 20_000 });
     await page.addStyleTag({ content: 'html { scroll-snap-type: none !important; }' });
     const to = (k: number) =>
-      page.evaluate((v) => scrollTo({ top: document.getElementById('contacto')!.getBoundingClientRect().top + scrollY - innerHeight * (1 - v), behavior: 'instant' }), k);
+      page.evaluate((v) => scrollTo({ top: document.getElementById('proceso')!.getBoundingClientRect().top + scrollY - innerHeight * (1 - v), behavior: 'instant' }), k);
     await to(0.5);
     await expect(html).toHaveClass(/sealing/, { timeout: 20_000 });
     await expect(grid).toHaveCSS('opacity', '0');
     await to(1);
     await expect(html).not.toHaveClass(/sealing/, { timeout: 20_000 });
     await expect(grid).toHaveCSS('opacity', '1');
-    await expect(page.locator('[data-form]')).toHaveClass(/is-lit/);
     await to(0);
     await expect(html).not.toHaveClass(/sealing/, { timeout: 20_000 });
     await expect(page.locator('[data-svc-body]')).toHaveCSS('opacity', '1');
@@ -271,18 +280,25 @@ test.describe('servicios', () => {
     for (const start of t.glb) expect(start).toBeGreaterThanOrEqual(t.load);
   });
 
-  test('la cabecera se adapta al lado blanco y vuelve en Contacto', async ({ page }) => {
+  test('la cabecera se adapta a lo que tiene detrás en cada sección', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('./#servicios');
     const btn = page.getByRole('button', { name: 'Sonido ambiente' });
-    await expect(btn).toHaveCSS('background-color', 'rgb(5, 5, 5)');
+    await expect(btn).toHaveCSS('background-color', 'rgb(5, 5, 5)', { timeout: 15_000 });
     // Con 3D el lado blanco es la sala.
     await expect(page.locator('html')).toHaveClass(/has-room/, { timeout: 20_000 });
-    // El menú queda entero sobre el lado negro.
+    // El menú queda entero sobre el lado negro: el corte cruza la cabecera por el 67 %.
     const nav = (await page.getByRole('navigation', { name: 'Secciones' }).boundingBox())!;
-    expect(nav.x + nav.width).toBeLessThan(1440 * 0.6);
+    expect(nav.x + nav.width).toBeLessThan(1440 * 0.65);
+    const link = page.getByRole('navigation', { name: 'Secciones' }).getByRole('link', { name: 'Inicio' });
+    // El proceso, partido al revés: el menú y el sonido, sobre la sala.
+    await page.evaluate(() => document.getElementById('proceso')!.scrollIntoView());
+    await expect(link).toHaveCSS('color', 'rgb(106, 105, 104)', { timeout: 15_000 });
+    await expect(btn).toHaveCSS('background-color', 'rgb(5, 5, 5)');
+    // Contacto, partido: el menú sobre el muro y el sonido sobre la sala.
     await page.evaluate(() => document.getElementById('contacto')!.scrollIntoView());
-    await expect(btn).not.toHaveCSS('background-color', 'rgb(5, 5, 5)');
+    await expect(link).toHaveCSS('color', 'rgb(167, 166, 166)', { timeout: 15_000 });
+    await expect(btn).toHaveCSS('background-color', 'rgb(5, 5, 5)');
     // Empieza encendido; se apaga y se recuerda.
     await expect(btn).toHaveAttribute('aria-pressed', 'true');
     await btn.click();

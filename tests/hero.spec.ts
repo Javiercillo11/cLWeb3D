@@ -19,7 +19,7 @@ test.describe('portada', () => {
       await expect(page.getByRole('button', { name: 'Menú' })).toBeVisible({ visible: w < 768 });
       await expect(page.getByRole('link', { name: 'Pide tu proyecto' })).toBeInViewport({ ratio: 1 });
       // La invitación a bajar, abajo en el centro y sin tocar los botones.
-      const hint = page.getByRole('link', { name: 'Scroll para descubrir' });
+      const hint = page.getByRole('link', { name: 'Scroll para ver más' });
       await expect(hint).toBeInViewport({ ratio: 1 });
       const [box, cta] = [(await hint.boundingBox())!, (await page.locator('.hero__actions').boundingBox())!];
       expect(Math.abs(box.x + box.width / 2 - w / 2)).toBeLessThan(2);
@@ -33,7 +33,7 @@ test.describe('portada', () => {
     await page.goto('./');
     const nav = page.getByRole('navigation', { name: 'Secciones' });
     await expect(page.getByRole('link', { name: 'cLoak Studios, ir al inicio' })).toBeVisible();
-    for (const name of ['Inicio', 'Servicios', 'Contacto']) await expect(nav.getByRole('link', { name })).toBeVisible();
+    for (const name of ['Inicio', 'Servicios', 'Proceso', 'Contacto']) await expect(nav.getByRole('link', { name })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Luz de la página' })).toHaveCount(0);
   });
 
@@ -89,9 +89,9 @@ test.describe('portada', () => {
     });
   }
 
-  test('«Scroll para descubrir» baja a Servicios', async ({ page }) => {
+  test('«Scroll para ver más» baja a Servicios', async ({ page }) => {
     await page.goto('./');
-    await page.getByRole('link', { name: 'Scroll para descubrir' }).click();
+    await page.getByRole('link', { name: 'Scroll para ver más' }).click();
     await expect(page.locator('[data-svc-pin]')).toBeInViewport({ ratio: 0.95, timeout: 20_000 });
   });
 

@@ -1,5 +1,7 @@
 // Arranque de la página: carga diferida de la isla 3D.
 import './reveal';
+import './leave';
+import './portal';
 import './snap';
 const root = document.documentElement;
 const canvas = document.querySelector<HTMLCanvasElement>('[data-stage]');

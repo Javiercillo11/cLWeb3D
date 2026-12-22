@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { trackErrors } from './helpers';
 
 test.describe('contacto', () => {
   test.beforeEach(async ({ page }) => {
@@ -22,6 +23,24 @@ test.describe('contacto', () => {
     await expect(page.locator('[data-error-for="email"]')).toBeEmpty();
   });
 
+  test('la lista de servicios lleva el estilo de la web, se abre bajo el campo y se maneja con teclado', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const select = page.locator('#f-servicio');
+    const option = select.locator('option');
+    await expect(page.locator('[data-form]')).toHaveClass(/is-in/);
+    await page.waitForTimeout(1200); // los campos terminan de entrar
+    await select.focus();
+    await page.keyboard.press('Space');
+    await expect(option.nth(1)).toBeVisible();
+    await expect(option.nth(0)).toBeHidden(); // «Elige un servicio» no es una opción
+    const [field, first] = [(await select.boundingBox())!, (await option.nth(1).boundingBox())!];
+    expect(first.y).toBeGreaterThanOrEqual(field.y + field.height);
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    await expect(select).not.toHaveValue('');
+    await expect(option.nth(1)).toBeHidden();
+  });
+
   test('valida, confirma el envío y permite enviar otra solicitud', async ({ page }) => {
     await page.getByLabel('Nombre').fill('Ana Ruiz');
     await page.getByLabel('Email').fill('ana@ejemplo.com');
@@ -38,23 +57,105 @@ test.describe('contacto', () => {
     await expect(page.getByLabel('Nombre')).toHaveValue('');
   });
 
-  test('el marco de piedra rodea el formulario, se inclina con el ratón y se queda quieto al escribir', async ({ page }) => {
+  test('en ancho, el muro sigue de una pieza desde El proceso hasta el final del pie', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('./#contacto');
-    const slab = page.locator('[data-slab]');
-    const stone = slab.locator('canvas');
-    await expect(slab).toHaveClass(/has-slab/);
-    await expect(slab).toHaveCSS('opacity', '1', { timeout: 20_000 });
-    const [form, frame] = [(await page.locator('[data-form]').boundingBox())!, (await stone.boundingBox())!];
-    expect(frame.x).toBeLessThan(form.x);
-    expect(frame.x + frame.width).toBeGreaterThan(form.x + form.width);
-    await page.mouse.move(form.x + form.width - 20, form.y + 40);
-    await expect(slab).toHaveAttribute('style', /rotateY/);
-    await page.getByLabel('Nombre').focus();
-    await expect(slab).toHaveCSS('transform', 'none', { timeout: 20_000 });
-    await page.mouse.move(form.x + 20, form.y + 200);
-    await page.waitForTimeout(300);
-    await expect(slab).toHaveCSS('transform', 'none');
+    const m = await page.evaluate(() => {
+      const wall = (id: string) => document.querySelector<HTMLElement>(`#${id} [data-wall]`)!;
+      const cut = (id: string) => getComputedStyle(wall(id)).getPropertyValue('--cut').match(/[\d.]+/g)!.map(Number);
+      return {
+        gap: wall('contacto').getBoundingClientRect().bottom - document.querySelector('.footer')!.getBoundingClientRect().bottom,
+        from: cut('proceso')[6],
+        to: cut('contacto')[0],
+      };
+    });
+    expect(Math.abs(m.gap)).toBeLessThan(1);
+    expect(m.from).toBe(m.to);
+  });
+
+  for (const [w, h] of [[1440, 900], [900, 640], [390, 800]]) {
+    test(`el titular queda sobre el muro y el formulario, en la sala blanca, a ${w}px`, async ({ page }) => {
+      await page.setViewportSize({ width: w, height: h });
+      await page.goto('./#contacto');
+      const wall = page.locator('#contacto [data-wall]');
+      await expect(wall).toHaveClass(/has-stone/);
+      await expect(wall).toHaveCSS('transform', 'none');
+      await expect(page.locator('[data-form]')).toHaveClass(/is-in/);
+      // Se dibuja solo el corte (la forma de respaldo en CSS) y se mira qué hay bajo cada texto.
+      const bad = await page.evaluate(() => {
+        const wall = document.querySelector<HTMLElement>('#contacto [data-wall]')!;
+        const box = wall.getBoundingClientRect();
+        const path = (sel: string) => {
+          const n = getComputedStyle(wall.querySelector(sel)!).clipPath.match(/-?[\d.]+/g)!.map(Number);
+          const p = new Path2D();
+          for (let i = 0; i < n.length; i += 2) p.lineTo(box.left + (n[i] / 100) * box.width, box.top + (n[i + 1] / 100) * box.height);
+          return p;
+        };
+        const ctx = document.createElement('canvas').getContext('2d')!;
+        const [face, edge] = [path('.wall__face'), path('.wall__edge')];
+        const corners = (el: Element) => {
+          const range = document.createRange();
+          range.selectNodeContents(el);
+          return [...range.getClientRects()].flatMap((r) => [[r.left, r.top], [r.right, r.top], [r.left, r.bottom], [r.right, r.bottom]]);
+        };
+        const off = (sel: string, p: Path2D, inside: boolean) =>
+          [...document.querySelectorAll(sel)].filter((el) => corners(el).some(([x, y]) => ctx.isPointInPath(p, x, y) !== inside)).map((el) => el.textContent!.trim());
+        return [...off('.contact__copy :is(h2, .lead, .btn)', face, true), ...off('.form :is(label, .form__note, .btn)', edge, false)];
+      });
+      expect(bad).toEqual([]);
+    });
+  }
+
+  for (const [name, link] of [['de Contacto', '[data-portal]'], ['del menú', '[data-header] nav a[href="#portada"]']]) {
+    test(`el «Inicio» ${name} vuelve a la portada por la puerta de luz y lo deja todo en su sitio`, async ({ page }) => {
+      const errors = trackErrors(page);
+      await expect(page.locator('html')).toHaveClass(/has-bridge/, { timeout: 20_000 });
+      await page.locator(link).click();
+      await expect(page.locator('.portal-light')).toHaveCount(1);
+      await expect(page.locator('html')).not.toHaveClass(/portal/, { timeout: 25_000 });
+      await expect(page.locator('.portal-light')).toHaveCount(0);
+      expect(await page.evaluate(() => scrollY)).toBe(0);
+      await expect(page).toHaveURL(/#portada$/);
+      for (const s of ['[data-hero-media]', '[data-hero-copy]', '[data-header]']) {
+        await expect(page.locator(s)).toHaveCSS('opacity', '1');
+        await expect(page.locator(s)).toHaveCSS('transform', 'none');
+      }
+      expect(errors).toEqual([]);
+    });
+  }
+
+  test('«Servicios» del menú: Contacto se aleja en la pantalla del dispositivo y queda el primer servicio', async ({ page }) => {
+    test.setTimeout(90_000);
+    await page.setViewportSize({ width: 800, height: 500 }); // por software, una foto grande tarda mucho
+    // La web desiste de la foto a los 1,5 s; aquí, sin tarjeta gráfica, se le da más margen.
+    await page.evaluate(() => {
+      const wait = window.setTimeout.bind(window);
+      window.setTimeout = ((fn: () => void, ms?: number) => wait(fn, ms === 1500 ? 9000 : ms)) as typeof setTimeout;
+    });
+    const errors = trackErrors(page);
+    await expect(page.locator('html')).toHaveClass(/has-bridge/, { timeout: 20_000 });
+    await page.locator('#f-nombre').fill('Ana Ruiz');
+    // El paso solo empieza si la foto de Contacto se ha podido hacer.
+    await page.evaluate(() => document.addEventListener('svc:arrive', () => (document.documentElement.dataset.arrived = '')));
+    await page.waitForTimeout(2500); // la foto se prepara al llegar a Contacto
+    await page.locator('[data-header] nav a[href="#servicios"]').click();
+    await expect(page.locator('html')).toHaveAttribute('data-arrived', '', { timeout: 12_000 });
+    await expect(page.locator('html')).not.toHaveClass(/(^| )bridge|is-(leaving|snapping|bridging)/, { timeout: 25_000 });
+    await expect(page.locator('.contact-photo')).toHaveCount(0);
+    await expect(page.locator('.slide.is-active h3')).toHaveText('Páginas web');
+    expect(await page.evaluate(() => Math.round(document.getElementById('servicios')!.getBoundingClientRect().top))).toBe(0);
+    await expect(page).toHaveURL(/#servicios$/);
+    await expect(page.locator('#f-nombre')).toHaveValue('Ana Ruiz');
+    expect(errors).toEqual([]);
+  });
+
+  test('con movimiento reducido «Inicio» es un enlace normal', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('./');
+    await page.goto('./#contacto');
+    await page.locator('[data-portal]').click();
+    await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
+    await expect(page.locator('.portal-light')).toHaveCount(0);
   });
 
   test('el campo trampa no es alcanzable con teclado ni visible', async ({ page }) => {

@@ -12,7 +12,7 @@ if (root.classList.contains('motion') && sections.length > 1) {
   gsap.registerPlugin(ScrollToPlugin, CustomEase);
   const ease = CustomEase.create('snap', '.6,0,.2,1');
   const DURATION = 0.9;
-  /** Entre Servicios y Contacto se cierra el muro (three/devices.ts): necesita más tiempo. */
+  /** Al salir de Servicios el muro se retira (three/devices.ts) y al llegar a Contacto vuelve (scripts/wall.ts): más tiempo. */
   const SEAL_DURATION = 1.4;
   /** Margen (px) para dar por alcanzado el borde de una sección. */
   const EDGE = 4;
@@ -37,15 +37,14 @@ if (root.classList.contains('motion') && sections.length > 1) {
 
   const topOf = (el: HTMLElement) => el.getBoundingClientRect().top + scrollY;
   /** El paso de la portada a Servicios sigue un rato después de llegar el scroll (three/devices.ts). */
-  const busy = () => !!tween?.isActive() || root.classList.contains('is-bridging');
+  const busy = () => !!tween?.isActive() || root.matches('.is-bridging, .portal, .is-leaving');
 
   function animate(y: number) {
     const max = root.scrollHeight - innerHeight;
     const to = Math.round(Math.min(max, Math.max(0, y)));
     tween?.kill();
     if (Math.abs(to - scrollY) < 2) return;
-    const contact = topOf(sections[sections.length - 1]) - EDGE;
-    const seals = root.classList.contains('has-room') && to >= contact !== scrollY >= contact;
+    const seals = sections.slice(svc + 1).some((s) => to >= topOf(s) - EDGE !== scrollY >= topOf(s) - EDGE);
     // Mientras dura el salto el ajuste nativo no debe corregir cada paso.
     root.classList.add('is-snapping');
     document.dispatchEvent(new CustomEvent('snap:start', { detail: to }));
@@ -117,6 +116,14 @@ if (root.classList.contains('motion') && sections.length > 1) {
     animate(to);
   });
 
+  // «Scroll para ver más»: como un gesto hacia abajo.
+  document.querySelectorAll('[data-next]').forEach((b) =>
+    b.addEventListener('click', () => {
+      const to = busy() ? null : target(1);
+      if (to !== null) animate(to);
+    }),
+  );
+
   // Enlaces internos a una sección: mismo salto animado.
   document.addEventListener('click', (e) => {
     const a = (e.target as Element).closest<HTMLAnchorElement>('a[href^="#"]');
@@ -130,4 +137,7 @@ if (root.classList.contains('motion') && sections.length > 1) {
     el.tabIndex = -1;
     el.focus({ preventScroll: true });
   });
+} else {
+  // Sin salto animado: una pantalla hacia abajo.
+  document.querySelectorAll('[data-next]').forEach((b) => b.addEventListener('click', () => scrollBy({ top: innerHeight, behavior: 'instant' })));
 }

@@ -114,7 +114,8 @@ export class Renderer {
 
   private tick = (now: number) => {
     if (!this.running) return;
-    const dt = Math.min((now - this.last) / 1000, 0.1);
+    // Al reanudar, la marca del primer fotograma puede ser anterior a `last`: nunca tiempo negativo.
+    const dt = Math.min(Math.max(0, now - this.last) / 1000, 0.1);
     this.last = now;
     this.frame(dt, now / 1000);
     this.raf = requestAnimationFrame(this.tick);

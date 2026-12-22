@@ -2,6 +2,7 @@
   /* Marca: negro, blanco y grises neutros; la luz cálida la pone el vídeo.
      El único color es el del logo. */
   --space: #050505;
+  --room: #f8f7f5; /* el blanco de la sala */
   --text: #fafafa;
   --text-2: #a7a6a6;
   --text-3: #8b8a8a; /* terciario: 5,7:1 sobre --space */

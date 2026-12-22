@@ -2,6 +2,7 @@ import gsap from 'gsap';
 import {
   AdditiveBlending,
   Box3,
+  CanvasTexture,
   Color,
   DataTexture,
   Group,
@@ -116,7 +117,8 @@ function createScreenMaterial(black: Texture) {
           vec2 v = 0.5 + (vUv - 0.5) * uFit;
           vec2 b2 = min(v, 1.0 - v);
           float inside = clamp(min(b2.x, b2.y) / max(uEdge, 1e-4) + step(uEdge, 0.0), 0.0, 1.0);
-          // Fuera de la imagen sigue el fondo de la web (#050505).
+          // Fuera de la imagen sigue el fondo de la web (#050505); con \`uEdge\` negativo, su propio borde.
+          if (uEdge < 0.0) inside = 1.0;
           col = mix(col, mix(vec3(0.00152), linear(texture2D(uV, v).rgb), inside), smoothstep(f - 0.015, f + 0.015, axis));
           float e = (axis - f) / 0.07;
           col += uGlow * exp(-e * e) * step(0.001, uIn);
@@ -212,6 +214,8 @@ export class DeviceActor {
   private svcBody = document.querySelector<HTMLElement>('[data-svc-body]');
   private videoTex?: VideoTexture;
   private posterTex?: Texture;
+  /** Foto de Contacto: ocupa el lugar de la portada al volver desde allí (scripts/leave.ts). */
+  private photo?: Texture;
   /** Imagen de la portada en pantalla: centro y ancho en píxeles, tal como la encuadra `object-fit: cover`. */
   private frame = { x: 0, y: 0, w: 1, h: 1 };
   /** Scroll en el que empieza Servicios. */
@@ -234,9 +238,13 @@ export class DeviceActor {
   look = 1;
   /** Luz sobre la piedra del muro: solo en el paso. */
   lamp = 0;
-  /** Píxeles que Servicios se ha ido hacia arriba al pasar a Contacto. */
+  /** Píxeles que Servicios se ha ido hacia arriba al pasar a «El proceso». */
   private offset = 0;
-  private contact = document.querySelector<HTMLElement>('.contact__grid');
+  private process = [...document.querySelectorAll<HTMLElement>('[data-proc-item]')];
+  private carried = false;
+  /** Muro en el corte de «El proceso» (0..1) y cuánto se aquieta el punto de vista para casar con el de Contacto. */
+  onward = 0;
+  calm = 0;
   private sealing = false;
   private entry?: gsap.core.Timeline;
 
@@ -432,6 +440,7 @@ export class DeviceActor {
     this.ready = true;
     void this.stand.show(this.el.dataset.stand);
 
+    document.addEventListener('svc:arrive', (e) => this.arrive((e as CustomEvent<HTMLCanvasElement>).detail));
     document.addEventListener('svc:change', (e) => this.onChange((e as CustomEvent<Change>).detail));
     this.bindInput();
     // El resto de capturas se descargan después, sin prisa.
@@ -454,6 +463,16 @@ export class DeviceActor {
     document.documentElement.classList.add('has-bridge');
   }
 
+  /** Se llega a Servicios desde Contacto: el paso empieza de cero, con su foto en la pantalla. */
+  private arrive(view: HTMLCanvasElement) {
+    this.photo?.dispose();
+    this.photo = new CanvasTexture(view);
+    this.photo.flipY = false;
+    this.photo.minFilter = LinearMipmapLinearFilter;
+    this.photo.anisotropy = 4;
+    this.q = 0;
+  }
+
   /** Sube las texturas antes de usarlas, para que el primer scroll no dé un tirón. */
   warm(gl: WebGLRenderer) {
     if (this.posterTex) gl.initTexture(this.posterTex);
@@ -466,8 +485,8 @@ export class DeviceActor {
   }
 
   /**
-   * Paso de Servicios a Contacto, atado al scroll (`c` de 0 a 1): el lienzo se queda quieto, los objetos se retiran
-   * hacia fuera, el muro se cierra sobre la sala y, ya a oscuras, aparece el formulario.
+   * Paso de Servicios a «El proceso», atado al scroll (`c` de 0 a 1): el lienzo se queda quieto, los objetos se retiran
+   * hacia fuera, el muro toma el corte de la sección nueva y aparece su texto.
    */
   seal(c: number) {
     const on = c > 0.002 && c < 0.998;
@@ -477,22 +496,33 @@ export class DeviceActor {
       this.sealing = on;
       classList.toggle('sealing', on);
       if (!on) {
-        this.contact?.style.removeProperty('opacity');
-        this.svcBody?.style.removeProperty('opacity');
+        for (const el of [...this.process, this.svcBody]) el?.style.removeProperty('opacity');
         document.dispatchEvent(new Event('bridge:end'));
         return;
       }
     }
-    classList.toggle('on-light', this.opening > 0.35);
-    classList.toggle('nav-dark', this.opening > 0.8);
+    classList.add('on-light', 'nav-dark');
     if (this.svcBody) this.svcBody.style.opacity = String(1 - smooth(0, 0.3, c));
-    if (this.contact) this.contact.style.opacity = String(smooth(0.72, 0.96, c));
+    for (const el of this.process) el.style.opacity = String(smooth(0.6, 0.95, c));
+  }
+
+  /** «El proceso» se va hacia arriba con su muro: el lienzo deja de estar fijo y sube con la página, sin desfase. */
+  private carry(on: boolean) {
+    if (on === this.carried) return;
+    this.carried = on;
+    const { style } = document.querySelector<HTMLElement>('[data-stage]')!;
+    const next = document.getElementById('proceso')!;
+    style.position = on ? 'absolute' : '';
+    style.top = on ? `${next.getBoundingClientRect().top + scrollY}px` : '';
+    style.bottom = on ? 'auto' : '';
   }
 
   /** Devuelve la página a su estado normal, sin nada de la transición. */
   release() {
     if (!this.bridging) return;
     this.bridging = false;
+    this.photo?.dispose();
+    this.photo = undefined;
     document.documentElement.classList.remove('bridge', 'is-bridging');
     if (this.lid) this.lid.rotation.x = LID_OPEN;
     for (const k of ['pc', 'ph'] as Kind[]) this.screens[k].uniforms.uPower.value = 1;
@@ -507,8 +537,9 @@ export class DeviceActor {
     const k = this.kind;
     // La pantalla cubre la imagen de la portada. La del dispositivo que tiene su proporción encaja justa;
     // la otra la rebasa y la imagen se reencuadra dentro mientras se aleja, sin deformarse.
-    const [fw, fh] = [this.frame.w * st.unitsPerPx, this.frame.h * st.unitsPerPx];
-    const native = k === this.introKind;
+    const frame = this.photo ? { x: innerWidth / 2, y: innerHeight / 2, w: innerWidth, h: innerHeight } : this.frame;
+    const [fw, fh] = [frame.w * st.unitsPerPx, frame.h * st.unitsPerPx];
+    const native = k === this.introKind && !this.photo;
     const s0 = native ? fw / this.screenW[k] : Math.max(fw / this.screenW[k], fh / this.screenH[k]);
     const uni = this.screens[k].uniforms;
     if (native) uni.uFit.value.set(1, 1);
@@ -516,7 +547,7 @@ export class DeviceActor {
       uni.uFit.value.set((this.screenW[k] * s0) / fw, (this.screenH[k] * s0) / fh);
       uni.uFit.value.multiplyScalar(Math.pow(uni.uFit.value.y, -e));
     }
-    uni.uEdge.value = native ? 0 : 0.08 * e;
+    uni.uEdge.value = this.photo ? -1 : native ? 0 : 0.08 * e;
     // Escala exponencial: se percibe como una cámara que se aleja a velocidad constante.
     const scale = s0 * Math.pow(restScale / s0, e);
     const w = (s0 - scale) / (s0 - restScale);
@@ -524,8 +555,8 @@ export class DeviceActor {
     const at = (rx: number, s: number) => c.copy(this.center[k]).applyAxisAngle(X_AXIS, rx).multiplyScalar(s);
     // Centro de la pantalla en destino, y de ahí al actual.
     at(REST[k].pitch, restScale);
-    const sx = lerp(st.toWorldX(this.frame.x), x1 + c.x, w);
-    const sy = lerp(st.toWorldY(this.frame.y), y1 + c.y, w);
+    const sx = lerp(st.toWorldX(frame.x), x1 + c.x, w);
+    const sy = lerp(st.toWorldY(frame.y), y1 + c.y, w);
     const sz = lerp(0, c.z, w);
     const rx = lerp(SCREEN[k].tilt, REST[k].pitch, e);
     at(rx, scale);
@@ -735,8 +766,8 @@ export class DeviceActor {
     const p = clamp01(scroll / this.end);
     scroll -= this.pinned();
     const can = !!this.posterTex && this.frame.w > 1;
-    // Más allá de Servicios (enlace a Contacto) el paso se da por terminado.
-    if (this.q < 0 || !can || scroll > this.end + vh * 0.5) this.q = p;
+    // Más allá de Servicios (enlace a Contacto) el paso se da por terminado; al volver por el portal, también.
+    if (this.q < 0 || !can || document.documentElement.classList.contains('portal') || scroll > this.end + vh * 0.5) this.q = p;
     else {
       // En marcha cuenta el tiempo real: en un equipo lento da saltos, pero no se alarga (`dt` viene limitado).
       const rate = this.q >= DARK.from && this.q < DARK.to ? DARK.rate : 1;
@@ -765,10 +796,13 @@ export class DeviceActor {
     // Mientras se mueve, scripts/snap.ts no admite otro salto.
     document.documentElement.classList.toggle('is-bridging', bridging && Math.abs(p - q) > 0.001);
     this.offset = bridging ? 0 : scroll - this.end;
-    this.visible = bridging || (p > 0.001 && this.offset < vh);
-    this.root.visible = this.visible;
-    this.stand.root.visible = this.visible && this.stand.shown;
-    this.syncClip(this.visible, this.opened && (!bridging || q >= PHASE.open[0]));
+    // En «El proceso» sigue haciendo falta la sala, ya sin dispositivos.
+    this.visible = bridging || (p > 0.001 && this.offset < vh * 2);
+    const here = this.visible && this.offset < vh;
+    this.carry(this.visible && !here);
+    this.root.visible = here;
+    this.stand.root.visible = here && this.stand.shown && !this.photo; // desde Contacto no viene el del último servicio
+    this.syncClip(here, this.opened && (!bridging || q >= PHASE.open[0]));
     if (!this.visible) {
       this.seal(0);
       return;
@@ -817,7 +851,7 @@ export class DeviceActor {
       const y = st.toWorldY(mid - this.end) + s * this.foot.ph.y;
       this.stand.aim(x, y, s, this.yaw - side * 0.22 + Math.atan(this.room.eye.x / DIST), this.room.eye.x);
     }
-    // Al irse a Contacto salen por su lado (o hacia abajo en vertical), sin sombra ya.
+    // Al irse a «El proceso» salen por su lado (o hacia abajo en vertical), sin sombra ya.
     const gone = this.bridging ? 0 : clamp01(this.offset / vh);
     const out = smooth(0, 0.62, gone);
     const away = this.root.position.x < 0 ? -1 : 1;
@@ -835,16 +869,19 @@ export class DeviceActor {
       const v = this.heroVideo!;
       const live = v.classList.contains('is-on') && v.readyState >= 2;
       if (live) this.videoTex!.needsUpdate = true;
-      uni.uV.value = live ? this.videoTex! : this.posterTex!;
+      uni.uV.value = this.photo ?? (live ? this.videoTex! : this.posterTex!);
     }
     if (!this.bridging) {
       if (this.glass) this.glass.opacity = 1;
-      this.opening = 1 - smooth(0.16, 0.9, gone);
+      this.opening = 1;
+      this.onward = smooth(0.08, 0.92, gone);
+      this.calm = smooth(vh, vh * 1.4, this.offset);
       this.look = 1;
       this.lamp = 0;
       this.seal(gone);
       return;
     }
+    this.onward = this.calm = 0;
     this.playBridge(q);
   }
 }

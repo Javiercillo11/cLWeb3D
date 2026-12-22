@@ -2,12 +2,23 @@ import { expect, test } from '@playwright/test';
 import { expectNoOverflow, heightFor, trackErrors, WIDTHS } from './helpers';
 
 test.describe('página completa', () => {
+  test('al pasar el ratón los botones se invierten, y al quitarlo vuelven', async ({ page }) => {
+    await page.goto('./');
+    const btn = page.getByRole('link', { name: 'Pide tu proyecto' });
+    const [dark, light] = ['rgb(5, 5, 5)', 'rgb(250, 250, 250)'];
+    await expect(btn).toHaveCSS('color', dark);
+    await btn.hover();
+    await expect(btn).toHaveCSS('color', light);
+    await page.mouse.move(2, 500);
+    await expect(btn).toHaveCSS('color', dark);
+  });
+
   for (const w of WIDTHS) {
     test(`recorrido sin desbordes ni errores a ${w}px`, async ({ page }) => {
       const errors = trackErrors(page);
       await page.setViewportSize({ width: w, height: heightFor(w) });
       await page.goto('./');
-      for (const id of ['servicios', 'contacto']) {
+      for (const id of ['servicios', 'proceso', 'contacto']) {
         await page.locator(`#${id}`).scrollIntoViewIfNeeded();
         await expect(page.locator(`#${id} h2`)).toBeVisible();
         await expectNoOverflow(page);
@@ -27,7 +38,7 @@ test.describe('página completa', () => {
   test('estructura semántica: un h1, un h2 por sección y metadatos', async ({ page }) => {
     await page.goto('./');
     await expect(page.locator('h1')).toHaveCount(1);
-    await expect(page.locator('main > section')).toHaveCount(3);
+    await expect(page.locator('main > section')).toHaveCount(4);
     for (const s of await page.locator('main > section').all()) await expect(s.locator('h2, h1')).toHaveCount(1);
     await expect(page.locator('meta[name="description"]')).toHaveAttribute('content', /.{80,}/);
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', /cLWeb3D\/$/);
@@ -37,43 +48,49 @@ test.describe('página completa', () => {
   });
 
   test('navegación: los enlaces de cabecera llevan a su sección y marcan la activa', async ({ page }) => {
+    test.setTimeout(90_000);
     await page.goto('./');
     const nav = page.getByRole('navigation', { name: 'Secciones' });
-    await expect(nav.getByRole('link')).toHaveCount(3);
+    await expect(nav.getByRole('link')).toHaveCount(4);
     const link = nav.getByRole('link', { name: 'Servicios', exact: true });
     await link.click();
     await expect(page.locator('#servicios')).toBeInViewport();
     await expect(link).toHaveAttribute('aria-current', 'true', { timeout: 15_000 });
     await nav.getByRole('link', { name: 'Contacto' }).click();
-    await expect(page.locator('#contacto')).toBeInViewport();
+    await expect(page.locator('#contacto')).toBeInViewport({ timeout: 20_000 }); // el muro tarda en cerrarse
     await expect(page.locator('html')).not.toHaveClass(/is-(snapping|bridging)/, { timeout: 20_000 });
     await nav.getByRole('link', { name: 'Inicio' }).click();
     await expect(page.locator('#portada')).toBeInViewport({ ratio: 0.9, timeout: 20_000 });
   });
 
   test('salto por pantallas: un gesto de rueda o una tecla lleva a la sección siguiente', async ({ page }) => {
+    test.setTimeout(200_000); // ocho saltos a ~1 fotograma por segundo
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('./');
     await expect(page.locator('html')).toHaveClass(/has-bridge/, { timeout: 20_000 });
     const top = (id: string) => page.evaluate((id) => Math.round(document.getElementById(id)!.getBoundingClientRect().top), id);
     // Con WebGL por software los fotogramas son lentos y la animación se alarga: se espera a que termine.
     const arrives = async (id: string) => {
-      await expect.poll(() => top(id), { timeout: 20_000 }).toBe(0);
-      await expect(page.locator('html')).not.toHaveClass(/is-(snapping|bridging)/, { timeout: 20_000 });
+      await expect.poll(() => top(id), { timeout: 30_000 }).toBe(0);
+      await expect(page.locator('html')).not.toHaveClass(/is-(snapping|bridging)/, { timeout: 30_000 });
       await page.waitForTimeout(400);
     };
     await page.mouse.move(700, 450);
     await page.mouse.wheel(0, 120);
     await arrives('servicios');
-    // Dentro de Servicios, cada paso es un servicio; tras el último llega Contacto.
+    // Dentro de Servicios, cada paso es un servicio; tras el último llegan El proceso y Contacto.
     const title = page.locator('.slide.is-active h3');
     for (const name of ['Tu negocio en una app', 'Carta digital con QR', 'Placa NFC para reseñas']) {
       await page.keyboard.press('PageDown');
       await expect(title).toHaveText(name);
-      await expect(page.locator('html')).not.toHaveClass(/is-(snapping|bridging)/, { timeout: 20_000 });
+      await expect(page.locator('html')).not.toHaveClass(/is-(snapping|bridging)/, { timeout: 30_000 });
     }
     await page.keyboard.press('PageDown');
+    await arrives('proceso');
+    await page.keyboard.press('PageDown');
     await arrives('contacto');
+    await page.mouse.wheel(0, -120);
+    await arrives('proceso');
     await page.mouse.wheel(0, -120);
     await expect(title).toBeInViewport({ timeout: 20_000 });
     await expect(title).toHaveText('Placa NFC para reseñas');
@@ -115,7 +132,7 @@ test.describe('página completa', () => {
     await page.keyboard.press('Tab');
     await expect(page.getByRole('link', { name: 'Saltar al contenido' })).toBeFocused();
     const seen: string[] = [];
-    for (let i = 0; i < 8; i++) {
+    for (let i = 0; i < 9; i++) {
       await page.keyboard.press('Tab');
       const info = await page.evaluate(() => {
         const el = document.activeElement as HTMLElement;
@@ -125,7 +142,7 @@ test.describe('página completa', () => {
       expect(info.outline, `foco visible en «${info.name}»`).toBe(true);
       seen.push(info.name);
     }
-    expect(seen).toEqual(['cLoak Studios, ir al inicio', 'Inicio', 'Servicios', 'Contacto', 'Sonido ambiente', 'Pide tu proyecto', 'Ver servicios', 'Scroll para descubrir']);
+    expect(seen).toEqual(['cLoak Studios, ir al inicio', 'Inicio', 'Servicios', 'Proceso', 'Contacto', 'Sonido ambiente', 'Pide tu proyecto', 'Ver servicios', 'Scroll para ver más']);
   });
 
   test('móvil de gama media: carga lenta y CPU limitada mantienen LCP y CLS en objetivo', async ({ browser }) => {

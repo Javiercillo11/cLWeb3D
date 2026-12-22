@@ -71,6 +71,12 @@ a { color: var(--text); text-underline-offset: 0.2em; }
 html.gl-on .stage { opacity: 1; }
 html:not(.gl-pending) .stage { display: none; }
 
+/* ---------- «Inicio» de Contacto: la luz que llena la página (scripts/portal.ts) ---------- */
+.portal-light { position: fixed; inset: 0; z-index: 60; width: 100%; height: 100%; touch-action: none; will-change: opacity; }
+
+/* Foto de Contacto mientras se cambia de sitio, por debajo de la cabecera (scripts/leave.ts) */
+.contact-photo { position: fixed; inset: 0; z-index: 10; width: 100vw; height: 100%; max-width: none; pointer-events: none; }
+
 /* ---------- Servicios: el lado blanco ---------- */
 /* Con 3D lo dibuja three/room.ts a partir de esta misma forma: un muro con grosor y una sala detrás. */
 /* Un rayo separa el negro del blanco. Vértices del blanco: a (arriba izda.), m1 y m2 (quiebro del borde superior,
@@ -97,6 +103,15 @@ html:not(.gl-pending) .stage { display: none; }
   /* Abajo cae más recto que su espejo: deja sitio al texto y al botón sobre el blanco */
   :root.svc-flip { --ax: 31%; --n2x: 49%; --n1x: 52.5%; --dx: 57%; }
 }
+/* ---------- Muro de El proceso y de Contacto (scripts/wall.ts) ---------- */
+/* `--cut`, en cada sección: los cuatro puntos del rayo, en % de esta caja. Cara y canto en CSS, para cuando no hay WebGL. */
+.wall > * { position: absolute; inset: 0; }
+.wall canvas { display: none; width: 100%; height: 100%; max-width: none; }
+.wall.has-stone canvas { display: block; }
+.wall.has-stone i { display: none; }
+.wall__face { background: var(--space); }
+.wall__edge { background: linear-gradient(100deg, #2b2927, #6d6a65 45%, #97938c); }
+
 /* ---------- Estructura ---------- */
 .page { position: relative; z-index: 1; }
 
@@ -141,20 +156,41 @@ html:not(.gl-pending) .stage { display: none; }
   display: inline-flex; align-items: center; justify-content: center; gap: 0.625rem;
   min-height: 3rem; padding: 0 1.5rem;
   border: 1px solid var(--btn-line); border-radius: var(--radius-pill);
-  background: var(--btn-bg); color: var(--btn-fg);
+  background-color: var(--btn-bg); color: var(--btn-fg);
   font: 500 1.0625rem / 1 var(--font-text);
   text-decoration: none; white-space: nowrap; cursor: pointer;
-  transition:
-    border-color var(--t-micro) var(--ease),
-    background-color var(--t-micro) var(--ease),
-    transform var(--t-micro) var(--ease);
 }
-.btn:hover { --btn-line: rgb(255 255 255 / 0.4); background-color: var(--fill); }
 .btn:active { transform: scale(0.975); }
 .btn[disabled], .btn[aria-disabled='true'] { opacity: 0.5; cursor: not-allowed; }
 
-.btn--primary { --btn-bg: var(--white); --btn-fg: var(--space); --btn-line: var(--white); }
-.btn--primary:hover { --btn-line: #dedddd; background-color: #dedddd; }
+.btn--primary { --btn-bg: var(--white); --btn-fg: var(--space); --btn-line: var(--white); --cut-bg: var(--space); --cut-fg: var(--text); --cut-line: rgb(255 255 255 / 0.5); }
+
+/* Al pasar el ratón entra el lado contrario, blanco o negro, partido por el rayo de Servicios y con su filo de luz.
+   Son dos capas de fondo, la mitad de arriba algo adelantada: así el corte sale quebrado. */
+:where(.btn, .sound, .menu-btn) { --cut-bg: var(--white); --cut-fg: var(--space); --cut-line: var(--white); }
+:is(.btn, .sound, .menu-btn) {
+  --cut-top: linear-gradient(112deg, var(--cut-bg) 46.5%, rgb(255 214 170) 48.5%, transparent 50%);
+  --cut-low: linear-gradient(112deg, var(--cut-bg) 42.5%, rgb(255 214 170) 44.5%, transparent 46%);
+  background-image: var(--cut-top), var(--cut-low);
+  background-size: 300% 50.5%, 300% 100%, auto;
+  background-position: 82% 0, 82% 0, 0 0;
+  background-repeat: no-repeat;
+  background-origin: border-box;
+  transition:
+    background-position 680ms cubic-bezier(0.5, 0, 0.2, 1),
+    color 160ms linear 190ms,
+    border-color 160ms linear 190ms,
+    background-color 300ms linear,
+    box-shadow var(--t-content) var(--ease),
+    transform var(--t-micro) var(--ease);
+}
+@media (hover: hover) {
+  :is(.btn, .sound, .menu-btn):hover:not([disabled], [aria-disabled='true']) {
+    background-position: 4% 0, 4% 0, 0 0;
+    border-color: var(--cut-line); color: var(--cut-fg);
+    box-shadow: 0 0 1.75rem rgb(255 232 206 / 0.2);
+  }
+}
 .btn--sm { min-height: 2.75rem; padding: 0 1.5rem; font-size: 1rem; }
 
 .btn .icon { width: 1rem; height: 1rem; flex: none; transition: transform var(--t-content) var(--ease); }
@@ -163,6 +199,7 @@ html:not(.gl-pending) .stage { display: none; }
 
 /* ---------- Revelado al entrar en viewport (solo con JS y movimiento permitido) ---------- */
 html.motion [data-reveal]:not(.is-in) { opacity: 0; transform: translateY(1.5rem); }
+html.motion [data-form]:not(.is-in) { opacity: 0; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {

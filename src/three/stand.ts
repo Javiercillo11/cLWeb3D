@@ -22,6 +22,9 @@ const UNIT = 0.07;
 /** Cuánto queda por detrás del móvil (unidades de su modelo). */
 const BACK = 0.75;
 
+/** Color de la lámina, el del fondo de su cartel (tools/stands/index.html); si no se indica, negra. */
+const COLOR: Record<string, number> = { 'soporte-resenas': 0xf4f4f2 };
+
 type V3 = [number, number, number];
 
 /** Lámina doblada: `front` es la cara del cartel, `body` el resto y `rim` el canto pulido. */
@@ -106,6 +109,7 @@ function buildSheet() {
 export class Stand {
   readonly root = new Group();
   readonly ground: Ground = { y: 0, x: 0, z: 0, w: 1, d: 1, yaw: 0, shade: 0 };
+  private body = new MeshStandardMaterial({ roughness: 0.35 });
   private art = new MeshStandardMaterial({ roughness: 0.42, envMapIntensity: 0.8, emissive: 0xffffff, emissiveIntensity: 0.3 });
   private textures = new Map<string, Promise<Texture>>();
   private depth: number;
@@ -122,7 +126,7 @@ export class Stand {
     this.depth = depth;
     this.root.add(
       new Mesh(geo.front, this.art),
-      new Mesh(geo.body, new MeshStandardMaterial({ color: 0x0c0c0c, roughness: 0.35 })),
+      new Mesh(geo.body, this.body),
       new Mesh(geo.rim, new MeshStandardMaterial({ color: 0xc9ced2, roughness: 0.25 })),
     );
     this.root.visible = false;
@@ -160,6 +164,8 @@ export class Stand {
       this.leaving = false;
       if (!this.art.map) this.art.needsUpdate = true;
       this.art.map = this.art.emissiveMap = tex;
+      this.body.color.set(COLOR[name] ?? 0x0c0c0c);
+      this.art.emissiveIntensity = COLOR[name] ? 0.42 : 0.3; // el blanco se apagaba en el lado del muro
       this.pose.spin = -0.9;
     }).to(this.pose, { k: 1, spin: 0, duration: 0.8, ease: EASE }, '+=0.12');
   }

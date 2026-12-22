@@ -50,6 +50,10 @@ export interface RoomState {
   look: number;
   /** Luz sobre la piedra durante el paso desde la portada. */
   lamp: number;
+  /** Paso del corte de Servicios al de «El proceso» (0..1). */
+  onward: number;
+  /** 1, el punto de vista no se mueve. */
+  calm: number;
   ground: Ground;
   /** Otro objeto junto al dispositivo, con su propia sombra. */
   ground2: Ground;
@@ -97,6 +101,8 @@ export class Room {
   private shape = document.querySelector<HTMLElement>('.svc__light')!;
   private from = { pts: [] as Vector2[], eye: new Vector2() };
   private to = { pts: [] as Vector2[], eye: new Vector2() };
+  /** Corte y ojo de «El proceso», al que pasa el muro al salir de Servicios. */
+  private next?: { pts: Vector2[]; eye: Vector2 };
   private pts = Array.from({ length: 4 }, () => new Vector2());
   private t = 1;
   private pointer = new Vector2();
@@ -259,7 +265,8 @@ export class Room {
         (e) => e.pointerType === 'mouse' && this.pointer.set((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2),
         { passive: true },
       );
-    document.addEventListener('svc:change', () => this.measure(true));
+    // Desde Contacto (scripts/leave.ts) la escena está a oscuras: el muro se coloca sin girar, o se vería la sala.
+    document.addEventListener('svc:change', () => this.measure(!document.documentElement.classList.contains('is-leaving')));
   }
 
   /** Quita lo prescindible en equipos justos. */
@@ -287,8 +294,24 @@ export class Room {
     // Vértices del polígono CSS que forman el corte: en ancho, el borde izquierdo; en vertical, el superior.
     const pts = (split.matches ? [0, 7, 6, 5] : [0, 1, 2, 3]).map(at);
     // Se prolongan los extremos: al moverse el ojo no debe verse dónde acaban.
-    pts[0].add(pts[0].clone().sub(pts[1]).multiplyScalar(0.7));
-    pts[3].add(pts[3].clone().sub(pts[2]).multiplyScalar(0.7));
+    const extend = (p: Vector2[]) => {
+      p[0].add(p[0].clone().sub(p[1]).multiplyScalar(0.7));
+      p[3].add(p[3].clone().sub(p[2]).multiplyScalar(0.7));
+    };
+    extend(pts);
+    const wall = document.querySelector<HTMLElement>('[data-wall-room]');
+    if (wall) {
+      const box = wall.getBoundingClientRect();
+      const top = box.top - wall.closest('section')!.getBoundingClientRect().top;
+      const n = getComputedStyle(wall).getPropertyValue('--cut').match(/-?[\d.]+/g)!.map(Number);
+      const see = split.matches ? new Vector2(1.9, 0) : new Vector2(0, -0.7);
+      const to = [0, 1, 2, 3].map((i) =>
+        new Vector2(this.stage.toWorldX(box.left + (n[i * 2] / 100) * box.width), this.stage.toWorldY(top + (n[i * 2 + 1] / 100) * box.height))
+          .sub(see).multiplyScalar((DIST - FRONT) / DIST).add(see),
+      );
+      extend(to);
+      this.next = { pts: to, eye: see };
+    }
     this.size.set(this.stage.width * u, this.stage.height * u);
     if (this.to.pts.length && animate && !this.calm) {
       if (pts.every((p, i) => p.distanceTo(this.to.pts[i]) < 0.01)) return;
@@ -300,18 +323,20 @@ export class Room {
   }
 
   /**
-   * Coloca muro, luz y ojo. El ojo es el de la cámara, que comparte con los dispositivos.
+   * Coloca muro, luz y ojo. `opening`: 0, cerrado; 1, en el corte. `onward`: 1, en el corte de «El proceso». El ojo es el de la cámara, que comparte con los dispositivos.
    */
-  update(dt: number, time: number, { opening: open, look, lamp, ground: g, ground2: g2 }: RoomState) {
+  update(dt: number, time: number, { opening: open, look, lamp, onward, calm, ground: g, ground2: g2 }: RoomState) {
     if (!this.to.pts.length) return;
     this.t = Math.min(1, this.t + dt / MORPH);
     const m = smooth(0, 1, this.t);
     const wide = split.matches;
     const shut = 1 - open;
     this.eye.lerpVectors(this.from.eye, this.to.eye, m);
+    if (this.next) this.eye.lerp(this.next.eye, onward);
     const shift = wide ? new Vector2(shut * this.size.x * 0.95, 0) : new Vector2(0, -shut * this.size.y * 1.25);
     this.pts.forEach((p, i) => {
       p.lerpVectors(this.from.pts[i], this.to.pts[i], m);
+      if (this.next) p.lerp(this.next.pts[i], onward);
       p.add(shift);
     });
     // La mancha va pegada al muro.
@@ -320,7 +345,8 @@ export class Room {
     this.build(wide);
 
     // Mientras cambia, el muro cede hacia la sala como una puerta con la bisagra fuera de la pantalla.
-    const swing = HINGE * (Math.sin(Math.PI * m) * (this.t < 1 ? 1 : 0) + Math.sin(Math.PI * open));
+    // Cerrado no gira: por sus bordes se vería la sala.
+    const swing = HINGE * (Math.sin(Math.PI * m) * (this.t < 1 ? open : 0) + Math.sin(Math.PI * open) + Math.sin(Math.PI * onward));
     const hinge = wide ? -this.size.x * 0.62 : this.size.y * 0.66;
     const [sin, cos] = [Math.sin(swing), Math.cos(swing)];
     if (wide) {
@@ -335,8 +361,8 @@ export class Room {
     const idle = this.calm ? 0 : 1;
     this.sway.x = damp(this.sway.x, this.pointer.x * 0.95 + Math.sin(time * 0.32) * 0.14 * idle, 3, dt);
     this.sway.y = damp(this.sway.y, this.pointer.y * 0.4 + Math.sin(time * 0.23) * 0.07 * idle, 3, dt);
-    const ex = (this.eye.x + this.sway.x) * look;
-    const ey = (this.eye.y + this.sway.y) * look;
+    const ex = (this.eye.x + this.sway.x * (1 - calm)) * look;
+    const ey = (this.eye.y + this.sway.y * (1 - calm)) * look;
     this.stage.setEye(ex, ey);
 
     this.floor = Number.isNaN(this.floor) ? g.y : damp(this.floor, g.y, 7, dt);
